@@ -10,7 +10,7 @@ Shared Buck2 and Bazel third-party dependencies managed as a `rolldown-npm` stor
 rolldown_lib(
     name = "app",
     srcs = ["app.tsx"],
-    deps = ["third_party//npm/solid-js"],
+    deps = ["third_party//npm/solid-js:solid-js"],
 )
 ```
 
@@ -20,7 +20,7 @@ rolldown_lib(
 rolldown_lib(
     name = "app",
     srcs = ["app.tsx"],
-    deps = ["@third_party//npm/solid-js"],
+    deps = ["@third_party//npm/solid-js:solid-js"],
 )
 ```
 
