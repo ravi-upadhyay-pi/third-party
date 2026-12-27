@@ -3,6 +3,6 @@ load("@rules_rolldown//bazel:defs.bzl", "rolldown_test")
 rolldown_test(
     name = "solid_smoke_test",
     srcs = ["solid_smoke.test.ts"],
-    env = "node",
+    env = "happy-dom",
     deps = ["//npm/solid-js"],
 )
