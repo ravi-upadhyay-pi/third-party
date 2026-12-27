@@ -26,5 +26,5 @@ jobs:
 
       - name: Build and test with Buck2
         run: |
-          buck2 build //npm/solid-js //npm/babel-preset-solid //npm/scopes/babel/core //npm/scopes/babel/preset-typescript
+          buck2 build //npm/solid-js:solid-js //npm/babel-preset-solid:babel-preset-solid //npm/scopes/babel/core:core //npm/scopes/babel/preset-typescript:preset-typescript
           buck2 test //tests/...
