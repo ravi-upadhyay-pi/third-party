@@ -1,0 +1,15 @@
+module(
+    name = "third_party",
+    version = "0.1.0",
+)
+
+bazel_dep(name = "rules_rolldown", version = "0.3.0")
+git_override(
+    module_name = "rules_rolldown",
+    remote = "https://github.com/ravi-upadhyay-pi/rules-rolldown.git",
+    commit = "d7a368bf54e3dcddea57efe2b9e245a83e35691f",
+)
+
+npm = use_extension("@rules_rolldown//bazel:extensions.bzl", "npm")
+npm.from_tarballs(file = "//npm:tarballs.json")
+use_repo(npm, "npm_tarballs")

@@ -1,0 +1,29 @@
+# Used when this repository is checked out on its own. In a larger workspace, the workspace's
+# `.buckconfig` decides which copies of these cells to use.
+[cells]
+third_party = .
+rules_rolldown = rules_rolldown
+prelude = prelude
+none = none
+
+[external_cells]
+rules_rolldown = git
+prelude = bundled
+
+[external_cell_rules_rolldown]
+git_origin = https://github.com/ravi-upadhyay-pi/rules-rolldown.git
+commit_hash = 5787ded76af88ed8d7aeebff81c19927e1673ece
+
+[cell_aliases]
+config = prelude
+ovr_config = prelude
+fbcode = none
+fbsource = none
+fbcode_macros = none
+buck = none
+
+[parser]
+target_platform_detector_spec = target:third_party//...->prelude//platforms:default
+
+[build]
+execution_platforms = prelude//platforms:default
