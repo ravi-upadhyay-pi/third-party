@@ -1,0 +1,30 @@
+name: Presubmit
+
+on:
+  pull_request:
+
+jobs:
+  buck2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install Buck2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zstd
+          curl -fsSL "https://github.com/facebook/buck2/releases/download/2026-12-15/buck2-x86_64-unknown-linux-gnu.zst" -o /tmp/buck2.zst
+          mkdir -p "$HOME/.local/bin"
+          zstd -d /tmp/buck2.zst -o "$HOME/.local/bin/buck2"
+          chmod +x "$HOME/.local/bin/buck2"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/buck2" --version
+
+      - name: Build and test with Buck2
+        run: |
+          buck2 build //npm/solid-js //npm/babel-preset-solid //npm/scopes/babel/core //npm/scopes/babel/preset-typescript
+          buck2 test //tests/...

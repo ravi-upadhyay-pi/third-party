@@ -1,0 +1,8 @@
+load("@rules_rolldown//:defs.bzl", "rolldown_test")
+
+rolldown_test(
+    name = "solid_smoke_test",
+    srcs = ["solid_smoke.test.ts"],
+    env = "node",
+    deps = ["//npm/solid-js"],
+)
