@@ -1,18 +1,14 @@
 name: Presubmit
-
 on:
   pull_request:
-
 jobs:
   buck2:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-
       - name: Install Buck2
         run: |
           sudo apt-get update
@@ -23,8 +19,7 @@ jobs:
           chmod +x "$HOME/.local/bin/buck2"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/buck2" --version
-
       - name: Build and test with Buck2
         run: |
-          buck2 build //npm/solid-js:solid-js //npm/babel-preset-solid:babel-preset-solid //npm/scopes/babel/core:core //npm/scopes/babel/preset-typescript:preset-typescript
+          buck2 build //npm/solid-js:solid-js //npm/scopes/solidjs/web:web //npm/scopes/solidjs/compiler:compiler //npm/scopes/solidjs/compiler-wasm32-wasi:compiler-wasm32-wasi //npm/scopes/solidjs/testing-library:testing-library
           buck2 test //tests/...
