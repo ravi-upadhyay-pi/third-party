@@ -4,5 +4,21 @@ rolldown_test(
     name = "solid_smoke_test",
     srcs = ["solid_smoke.test.ts"],
     env = "happy-dom",
-    deps = ["//npm/solid-js"],
+    deps = [
+        "//npm/scopes/solidjs/testing-library",
+        "//npm/scopes/solidjs/web",
+        "//npm/solid-js",
+    ],
+)
+
+rolldown_test(
+    name = "compiler_smoke_test",
+    srcs = ["compiler_smoke.test.ts"],
+    env = "node",
+    static_files = {
+        ".": "//npm/scopes/solidjs/compiler-wasm32-wasi",
+    },
+    deps = [
+        "//npm/scopes/solidjs/compiler-wasm32-wasi",
+    ],
 )

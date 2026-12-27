@@ -1,18 +1,16 @@
 name: Presubmit
-
 on:
   pull_request:
-
 jobs:
   buck2:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-
       - name: Install Buck2
         run: |
           sudo apt-get update
@@ -23,8 +21,31 @@ jobs:
           chmod +x "$HOME/.local/bin/buck2"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/buck2" --version
-
-      - name: Build and test with Buck2
+      - name: Build and test affected Buck2 targets
         run: |
-          buck2 build //npm/solid-js:solid-js //npm/babel-preset-solid:babel-preset-solid //npm/scopes/babel/core:core //npm/scopes/babel/preset-typescript:preset-typescript
-          buck2 test //tests/...
+          buck2 targets //... >/dev/null
+          mapfile -t changed < <(git diff --name-only --diff-filter=ACMR "origin/${GITHUB_BASE_REF}...HEAD")
+          targets=()
+          run_all_tests=false
+          for f in "${changed[@]}"; do
+            case "$f" in
+              .buckconfig|.github/*) run_all_tests=true ;;
+            esac
+            d=$(dirname "$f")
+            while [ "$d" != "." ] && [ ! -f "$d/BUCK" ]; do d=$(dirname "$d"); done
+            if [ "$d" != "." ] && [ "$d" != "npm" ] && [ -f "$d/BUCK" ]; then
+              targets+=("//$d:")
+            fi
+          done
+          if [ "${#targets[@]}" -gt 0 ]; then
+            mapfile -t targets < <(printf '%s\n' "${targets[@]}" | sort -u)
+            buck2 build "${targets[@]}"
+          fi
+          if [ "$run_all_tests" = true ]; then
+            buck2 test //tests/...
+          elif [ "${#targets[@]}" -gt 0 ]; then
+            mapfile -t tests < <(buck2 uquery "//tests/... ^ rdeps(//tests/..., set(${targets[*]}))")
+            if [ "${#tests[@]}" -gt 0 ]; then
+              buck2 test "${tests[@]}"
+            fi
+          fi
