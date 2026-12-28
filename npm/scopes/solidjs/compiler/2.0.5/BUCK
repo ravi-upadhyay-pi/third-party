@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "2.0.5",
     integrity = "sha512-3fyppdY+E54FPUpAV/b+q/PN/EVrGjoUtfkpd09lAwPQsAiw+oxRwd/fgwAocVq6YH3Mc6YXskXCN7Q1tgu2Pg==",
     package_name = "@solidjs/compiler",
+    sha256 = "ea40c3590980fb70bef814fdf582e75a3ebe09552059cea4e3fc0ae04f090874",
+    size_bytes = 15853,
     url = "https://registry.npmjs.org/@solidjs/compiler/-/compiler-2.0.5.tgz",
     transitive = [
         "//npm/scopes/emnapi/core/1.11.3:1.11.3",

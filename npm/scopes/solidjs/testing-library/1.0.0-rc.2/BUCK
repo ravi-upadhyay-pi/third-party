@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "1.0.0-rc.2",
     integrity = "sha512-QZqIVoyDAqaGgSsWQ3gnYGaG1peFkNF0/n5uM+393g5plZlcvgxmUgdjsQtwrRLVZCrh0K1lp7YHxsAlN5XPkA==",
     package_name = "@solidjs/testing-library",
+    sha256 = "95b6037e6ff7dc68be9d939852b53958c8a419ba9b8069577d134993e025fa1d",
+    size_bytes = 107328,
     url = "https://registry.npmjs.org/@solidjs/testing-library/-/testing-library-1.0.0-rc.2.tgz",
     transitive = [
         "//npm/scopes/babel/code-frame/7.29.20:7.29.20",

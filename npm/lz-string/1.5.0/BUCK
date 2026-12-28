@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "1.5.0",
     integrity = "sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==",
     package_name = "lz-string",
+    sha256 = "ad640cf79fc54bc8035a66edd33974f1334db9ba079c8b845f13e5d54c5e011b",
+    size_bytes = 36908,
     url = "https://registry.npmjs.org/lz-string/-/lz-string-1.5.0.tgz",
     visibility = ["//npm/..."],
 )

@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "7.29.20",
     integrity = "sha512-k1kpe/n+l8pQW3pgxjRZQbnesfk1DSQpVV7pQ98VEe0EtK4LD79cFg576z6epzA/5WsKv5Gm866TD2tkH2+kvA==",
     package_name = "@babel/helper-validator-identifier",
+    sha256 = "b0719b2990bdd59c88990151cfc928b13d76e11fa9c7082541370a908d698c1e",
+    size_bytes = 14251,
     url = "https://registry.npmjs.org/@babel/helper-validator-identifier/-/helper-validator-identifier-7.29.20.tgz",
     visibility = ["//npm/..."],
 )

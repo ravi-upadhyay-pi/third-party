@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "5.0.1",
     integrity = "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==",
     package_name = "ansi-regex",
+    sha256 = "0e0eadcdaada805db5d85b53ad5cdca0760b996ee199ec9658e7b34aa6c8e0d9",
+    size_bytes = 2768,
     url = "https://registry.npmjs.org/ansi-regex/-/ansi-regex-5.0.1.tgz",
     visibility = ["//npm/..."],
 )

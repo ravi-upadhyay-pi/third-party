@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "10.4.2",
     integrity = "sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==",
     package_name = "@testing-library/dom",
+    sha256 = "6a45d85a68c45ab36768f4b58875081903f47daf1313b4d7433c380f706d9c54",
+    size_bytes = 441199,
     url = "https://registry.npmjs.org/@testing-library/dom/-/dom-10.4.2.tgz",
     transitive = [
         "//npm/scopes/babel/helper-validator-identifier/7.29.20:7.29.20",

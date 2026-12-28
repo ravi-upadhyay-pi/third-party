@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "2.0.6",
     integrity = "sha512-DhF2/EuNONgW5WLzfqnNC6mdCD5ubSjBZjnj1SW5/8U+B+pPRL6jg6pv82uJHRjtyOT05otgF1vzai9SHk6Lxg==",
     package_name = "solid-js",
+    sha256 = "15c30816bfbadb19cceef0ea400aa289dd812e65ef33481d48d0c3844412d82f",
+    size_bytes = 225969,
     url = "https://registry.npmjs.org/solid-js/-/solid-js-2.0.6.tgz",
     visibility = ["//npm/..."],
     deps = {

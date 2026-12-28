@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "2.0.5",
     integrity = "sha512-JR4gRqR2b+QMRcunp3rPCJOyBumvroxscZFt4z6+GmzoHcpLX8bbNGwdOQcIxxL8XlNkrqIYuSCx/BIFEDBqnA==",
     package_name = "@solidjs/compiler-wasm32-wasi",
+    sha256 = "02ae7e2ff197ce22dd9abb37ba972ed4df183fac309858ee164766dab5aaa01a",
+    size_bytes = 1891232,
     url = "https://registry.npmjs.org/@solidjs/compiler-wasm32-wasi/-/compiler-wasm32-wasi-2.0.5.tgz",
     transitive = [
         "//npm/scopes/emnapi/wasi-threads/1.2.3:1.2.3",

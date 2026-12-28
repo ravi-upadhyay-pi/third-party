@@ -19,9 +19,10 @@ prelude = bundled
 git_origin = https://github.com/ravi-upadhyay-pi/rules-blood.git
 commit_hash = 7a15d2b0ffe7b8c1379d89d8aeb3b05ec63ec0fd
 
+# Pin `rules_rolldown` to a commit with native `download_file` npm downloads, pure-Buck2 Rust builds, and target-based `[rolldown] node`.
 [external_cell_rules_rolldown]
 git_origin = https://github.com/ravi-upadhyay-pi/rules-rolldown.git
-commit_hash = 5787ded76af88ed8d7aeebff81c19927e1673ece
+commit_hash = d223d03d1cdbab81c16dc2a99a5ae0fc93d65eb2
 
 [cell_aliases]
 config = prelude
@@ -40,3 +41,7 @@ target_platform_detector_spec = target:third_party//...->prelude//platforms:defa
 [build]
 # Run build and test actions on the local host platform.
 execution_platforms = prelude//platforms:default
+
+[rolldown]
+# Use this repository's hermetic Node.js binary for `node` and `happy-dom` tests.
+node = third_party//node:node

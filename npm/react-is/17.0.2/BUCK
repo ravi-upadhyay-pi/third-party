@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "17.0.2",
     integrity = "sha512-w2GsyukL62IJnlaff/nRegPQR94C/XXamvMWmSHRJ4y7Ts/4ocGRmTHvOs8PSE6pB3dWOrD/nueuU5sduBsQ4w==",
     package_name = "react-is",
+    sha256 = "9b1850c05b4fc08e9b814a201281a103a7651ac46500dce7b6bedd0865963eb1",
+    size_bytes = 5785,
     url = "https://registry.npmjs.org/react-is/-/react-is-17.0.2.tgz",
     visibility = ["//npm/..."],
 )

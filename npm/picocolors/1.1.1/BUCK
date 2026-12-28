@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "1.1.1",
     integrity = "sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==",
     package_name = "picocolors",
+    sha256 = "d3aedb2807967b7eb37fd11b03b7e3701e725af79c650d0812ff7213f8f882d9",
+    size_bytes = 2625,
     url = "https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz",
     visibility = ["//npm/..."],
 )

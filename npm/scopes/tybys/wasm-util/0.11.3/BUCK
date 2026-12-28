@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "0.11.3",
     integrity = "sha512-XH2aTATkLWMdOSvCl33Ntplqo75WQThGtsY1Qo7Fw7tMVh4HimC06fVYlZnErRZbBUNvmK5caxo3CZJxyHTsiQ==",
     package_name = "@tybys/wasm-util",
+    sha256 = "26f1121744e3c38433d3825ee0ede33d24b8bd2e4df0b01acdf1f70628a12b09",
+    size_bytes = 25711,
     url = "https://registry.npmjs.org/@tybys/wasm-util/-/wasm-util-0.11.3.tgz",
     visibility = ["//npm/..."],
 )

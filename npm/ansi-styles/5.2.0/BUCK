@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "5.2.0",
     integrity = "sha512-Cxwpt2SfTzTtXcfOlzGEee8O+c+MmUgGrNiBcXnuWxuFJHe6a5Hz7qwhwe5OgaSYI0IJvkLqWX1ASG+cJOkEiA==",
     package_name = "ansi-styles",
+    sha256 = "4ddd9360421279bb2c2c4ba91bc41a5515663223432d09158f9e3805f9d4a05f",
+    size_bytes = 5072,
     url = "https://registry.npmjs.org/ansi-styles/-/ansi-styles-5.2.0.tgz",
     visibility = ["//npm/..."],
 )

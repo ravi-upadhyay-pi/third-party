@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "1.3.1",
     integrity = "sha512-HwDMQm8QfcE7bkg1ufyYB6N+cQ6weleHcU7WDwqviUmO5NLdxQCVd+TSXuLuor5moiGiH74mYsJUNhyI21wjzQ==",
     package_name = "@napi-rs/wasm-runtime",
+    sha256 = "afad46d249566fd0c892b8e11200e531e206cc78c74ab2272268a22a431dde04",
+    size_bytes = 201933,
     url = "https://registry.npmjs.org/@napi-rs/wasm-runtime/-/wasm-runtime-1.3.1.tgz",
     transitive = [
         "//npm/scopes/emnapi/wasi-threads/1.2.3:1.2.3",

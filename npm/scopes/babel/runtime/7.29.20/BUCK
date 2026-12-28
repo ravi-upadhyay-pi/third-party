@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "7.29.20",
     integrity = "sha512-Q7uQeXR2XfuvErVZpkPQR71QDIuQ7jNCDgERD8JWLWyREcNj3MGHnt8DMstJPlCnwx5SwNcDsg7ZB/5GqcW+LQ==",
     package_name = "@babel/runtime",
+    sha256 = "833d5dce91c6e733e53749905b0331b4dfba5b45680527eb75e4f6337a5e1bf0",
+    size_bytes = 56189,
     url = "https://registry.npmjs.org/@babel/runtime/-/runtime-7.29.20.tgz",
     visibility = ["//npm/..."],
 )

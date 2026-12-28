@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "3.2.4",
     integrity = "sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==",
     package_name = "csstype",
+    sha256 = "398d2fefbbc0ccab66ae4d66b0398cc936f8c4647c06b7e6d423f0d2570e45fc",
+    size_bytes = 146990,
     url = "https://registry.npmjs.org/csstype/-/csstype-3.2.4.tgz",
     visibility = ["//npm/..."],
 )

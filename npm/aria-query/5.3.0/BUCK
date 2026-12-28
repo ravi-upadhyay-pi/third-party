@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "5.3.0",
     integrity = "sha512-b0P0sZPKtyu8HkeRAfCq0IfURZK+SuwMjY1UXGBU27wpAiTwQAIlq56IbIO+ytk/JjS1fMR14ee5WBBfKi5J6A==",
     package_name = "aria-query",
+    sha256 = "ca306d730a68a8402edebcb32d27069fee3142a9fbfabeba37e1b3558d235c92",
+    size_bytes = 30806,
     url = "https://registry.npmjs.org/aria-query/-/aria-query-5.3.0.tgz",
     visibility = ["//npm/..."],
     deps = {

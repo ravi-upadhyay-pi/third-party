@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "0.5.16",
     integrity = "sha512-X7BJ2yElsnOJ30pZF4uIIDfBEVgF4XEBxL9Bxhy6dnrm5hkzqmsWHGTiHqRiITNhMyFLyAiWndIJP7Z1NTteDg==",
     package_name = "dom-accessibility-api",
+    sha256 = "ce667877c3a310462a9c43b1f75dba6c49c0f509a9f34f9546f15b91fa5bb828",
+    size_bytes = 58376,
     url = "https://registry.npmjs.org/dom-accessibility-api/-/dom-accessibility-api-0.5.16.tgz",
     visibility = ["//npm/..."],
 )

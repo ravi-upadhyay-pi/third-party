@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "2.0.6",
     integrity = "sha512-AY8ZIcCPLAuS0MBX0QhDUtZmrah6rvfqIoUYoepDhugQG2IcCJ/qLpmwl+6uilF9K6Rn4ZT1OMqtq1ucgqJ2Dg==",
     package_name = "@solidjs/signals",
+    sha256 = "a5fbfb6751a49691dfb1ed8c2929a98a3b585d8f14cbda3dc2831175602a1f12",
+    size_bytes = 777773,
     url = "https://registry.npmjs.org/@solidjs/signals/-/signals-2.0.6.tgz",
     visibility = ["//npm/..."],
 )

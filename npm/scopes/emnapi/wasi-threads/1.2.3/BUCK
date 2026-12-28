@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "1.2.3",
     integrity = "sha512-ELEBe8PsLvvJ6QMr0zLt8ffvOHW/dc1m3CEzNMg7aJUv3bMaoDtw2TXyDAwkYBuroxxuHEwhRTLJSe5sya547g==",
     package_name = "@emnapi/wasi-threads",
+    sha256 = "e1fc19dd8ecfde1313fd6afdf9b41a1a22c690c59cd6b384a5c7c97f96acde33",
+    size_bytes = 40991,
     url = "https://registry.npmjs.org/@emnapi/wasi-threads/-/wasi-threads-1.2.3.tgz",
     visibility = ["//npm/..."],
     deps = {

@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "2.0.6",
     integrity = "sha512-UqhMQIU38ErYq4hGEVnGNzXCkr0I3uOJ4lSEtg2nnd4U9Zi7KkBoxrSZi38AZ1SlZSEKzrbCNcNqAF9BkeDPYQ==",
     package_name = "@solidjs/web",
+    sha256 = "b577d6d6e205e254d4f3d9bc0a3b5feeec4c5baf96bac8aa506ba3e0c6f0cb39",
+    size_bytes = 624647,
     url = "https://registry.npmjs.org/@solidjs/web/-/web-2.0.6.tgz",
     transitive = [
         "//npm/scopes/solidjs/signals/2.0.6:2.0.6",

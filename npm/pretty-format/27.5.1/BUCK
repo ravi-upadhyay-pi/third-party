@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "27.5.1",
     integrity = "sha512-Qb1gy5OrP5+zDf2Bvnzdl3jsTf1qXVMazbvCoKhtKqVs4/YK4ozX4gKQJJVyNe+cajNPn0KoC0MC3FUmaHWEmQ==",
     package_name = "pretty-format",
+    sha256 = "f90be2c91dc52176e383b2fbf706f9c938bb6022f823ec7a45bdff3347a34103",
+    size_bytes = 15790,
     url = "https://registry.npmjs.org/pretty-format/-/pretty-format-27.5.1.tgz",
     visibility = ["//npm/..."],
     deps = {

@@ -6,6 +6,8 @@ rolldown_npm_lib(
     name = "1.9.3",
     integrity = "sha512-zr3+HpbOASgyJNts3LSbLfTO0N7SHYrvy9CKar/XHV1ZcSarGZXy6BPXW9MN54gJImQxiDTQPU9sVIeZhiV+Bw==",
     package_name = "seroval-plugins",
+    sha256 = "bf77261d21bbdfab71bc2dd9a4ff29d58cb5d727fbe7dd756d3ddccf2cd9d9e7",
+    size_bytes = 22622,
     url = "https://registry.npmjs.org/seroval-plugins/-/seroval-plugins-1.9.3.tgz",
     visibility = ["//npm/..."],
     deps = {
