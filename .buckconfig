@@ -1,11 +1,14 @@
 # Used when this repository is checked out on its own. In a larger workspace, the workspace's
 # `.buckconfig` decides which copies of these cells to use.
+# Cells are independent Buck2 sub-trees with their own target namespaces (`<cell>//pkg:target`).
 [cells]
 third_party = .
 rules_rolldown = rules_rolldown
 prelude = prelude
 none = none
 
+# Fetch external cells automatically when building standalone: `git` checks out a pinned
+# commit and `bundled` uses Buck2's built-in standard rule library (`prelude`).
 [external_cells]
 rules_rolldown = git
 prelude = bundled
@@ -21,10 +24,13 @@ fbcode = none
 fbsource = none
 fbcode_macros = none
 buck = none
-toolchains = none
+# Route prelude's `toolchains//...` lookups to the system toolchains exported by root `BUCK`.
+toolchains = third_party
 
 [parser]
+# Assign every target in these cells to prelude's default host target platform automatically.
 target_platform_detector_spec = target:third_party//...->prelude//platforms:default target:rules_rolldown//...->prelude//platforms:default
 
 [build]
+# Run build and test actions on the local host platform.
 execution_platforms = prelude//platforms:default

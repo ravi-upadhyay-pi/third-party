@@ -1,8 +1,10 @@
 # third-party
 
-Shared Buck2 and Bazel third-party dependencies managed as a `rolldown-npm` store, with no checked-in JavaScript.
+Shared third-party dependencies for Buck2 and Bazel, with no checked-in npm packages or vendored Rust crate sources.
 
-## Using packages
+## npm packages
+
+### Using packages
 
 **Buck2:**
 
@@ -24,7 +26,7 @@ rolldown_lib(
 )
 ```
 
-## Adding or updating packages
+### Adding or updating npm packages
 
 Run `rolldown-npm` from the repository root:
 
@@ -33,3 +35,30 @@ rolldown-npm add <package> --dir npm
 ```
 
 This updates `npm/tarballs.json` and regenerates both `BUCK` and `BUILD.bazel` targets.
+
+## Rust crates (Buck2)
+
+Rust crates under `rust/` are managed with Meta's `reindeer` in `vendor = false` (`http_archive`) mode. The root `BUCK` file exports shared system toolchains (`rust`, `cxx`, `python_bootstrap`, `genrule`, `test`, `remote_test_execution`), so downstream workspaces can set `toolchains = third_party` under `[cell_aliases]` without defining a `toolchains/` package.
+
+### Using crates
+
+```starlark
+rust_library(
+    name = "my_lib",
+    srcs = ["lib.rs"],
+    deps = [
+        "third_party//rust:anyhow",
+        "third_party//rust:serde",
+    ],
+)
+```
+
+### Adding or updating Rust crates
+
+Edit `rust/Cargo.toml`, then run from `rust/`:
+
+```sh
+reindeer buckify
+```
+
+This updates `rust/Cargo.lock` and regenerates `rust/BUCK`. If a newly added crate includes a `build.rs`, add `rust/fixups/<crate>/fixups.toml` with `buildscript.run = true` or `buildscript.run = false` before re-running `reindeer buckify`.

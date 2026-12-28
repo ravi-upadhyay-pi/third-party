@@ -11,6 +11,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup default 1.101.0
       - name: Install Buck2
         run: |
           sudo apt-get update
@@ -23,17 +27,24 @@ jobs:
           "$HOME/.local/bin/buck2" --version
       - name: Build and test affected Buck2 targets
         run: |
+          # Validate that every BUCK file in the repository parses cleanly.
           buck2 targets //... >/dev/null
           mapfile -t changed < <(git diff --name-only --diff-filter=ACMR "origin/${GITHUB_BASE_REF}...HEAD")
           targets=()
           run_all_tests=false
+          run_rust_tests=false
           for f in "${changed[@]}"; do
             case "$f" in
-              .buckconfig|.github/*) run_all_tests=true ;;
+              # Global config or toolchain edits can affect every test suite.
+              .buckconfig|BUCK|.github/*) run_all_tests=true ;;
+              # Trigger the Rust smoke test without building every crate in `rust/BUCK`.
+              rust/*) run_rust_tests=true ;;
             esac
+            # Walk up to the nearest owning BUCK package, skipping top-level npm/rust stores
+            # so a store update does not eagerly build every third-party package.
             d=$(dirname "$f")
             while [ "$d" != "." ] && [ ! -f "$d/BUCK" ]; do d=$(dirname "$d"); done
-            if [ "$d" != "." ] && [ "$d" != "npm" ] && [ -f "$d/BUCK" ]; then
+            if [ "$d" != "." ] && [ "$d" != "npm" ] && [ "$d" != "rust" ] && [ -f "$d/BUCK" ]; then
               targets+=("//$d:")
             fi
           done
@@ -43,9 +54,18 @@ jobs:
           fi
           if [ "$run_all_tests" = true ]; then
             buck2 test //tests/...
-          elif [ "${#targets[@]}" -gt 0 ]; then
-            mapfile -t tests < <(buck2 uquery "//tests/... ^ rdeps(//tests/..., set(${targets[*]}))")
+          else
+            tests=()
+            if [ "$run_rust_tests" = true ]; then
+              tests+=("//tests/rust_smoke/...")
+            fi
+            if [ "${#targets[@]}" -gt 0 ]; then
+              # Intersect `//tests/...` with reverse dependencies of changed packages via uquery.
+              mapfile -t affected_tests < <(buck2 uquery "//tests/... ^ rdeps(//tests/..., set(${targets[*]}))")
+              tests+=("${affected_tests[@]}")
+            fi
             if [ "${#tests[@]}" -gt 0 ]; then
+              mapfile -t tests < <(printf '%s\n' "${tests[@]}" | sort -u)
               buck2 test "${tests[@]}"
             fi
           fi
