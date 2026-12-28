@@ -1,6 +1,6 @@
 # third-party
 
-Shared Buck2 and Bazel third-party dependencies managed as a `rolldown-npm` store, with no checked-in JavaScript.
+Shared Buck2 and Bazel third-party dependencies, including a `rolldown-npm` package store (with no checked-in JavaScript) and hermetic native tools.
 
 ## Using packages
 
@@ -23,6 +23,11 @@ rolldown_lib(
     deps = ["@third_party//npm/solid-js:solid-js"],
 )
 ```
+
+## Hermetic tools
+
+- `//zig:zig` — pinned Zig release archive selected for the host platform (`linux-x86_64`, `linux-aarch64`, `macos-aarch64`, `macos-x86_64`).
+- `//zig:wasm_ld` — executable `wasm-ld` wrapper delegating to Zig's bundled LLD WebAssembly linker (`zig wasm-ld`), suitable for Buck2 rules and `.buckconfig` overrides such as `[blood] wasm_ld = third_party//zig:wasm_ld`.
 
 ## Adding or updating packages
 
