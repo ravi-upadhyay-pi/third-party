@@ -4,6 +4,7 @@
 [cells]
 third_party = .
 rules_blood = rules_blood
+rules_proto = rules_proto
 rules_rolldown = rules_rolldown
 prelude = prelude
 none = none
@@ -12,12 +13,18 @@ none = none
 # commit and `bundled` uses Buck2's built-in standard rule library (`prelude`).
 [external_cells]
 rules_blood = git
+rules_proto = git
 rules_rolldown = git
 prelude = bundled
 
 [external_cell_rules_blood]
 git_origin = https://github.com/ravi-upadhyay-pi/rules-blood.git
 commit_hash = 7a15d2b0ffe7b8c1379d89d8aeb3b05ec63ec0fd
+
+# Pin `rules_proto` to a commit with the `proto_library` rule.
+[external_cell_rules_proto]
+git_origin = https://github.com/ravi-upadhyay-pi/rules-proto.git
+commit_hash = 9c257d24441b7b1edbb9c93bd58e8860e00cba9f
 
 # Pin `rules_rolldown` to a commit with native `download_file` npm downloads, pure-Buck2 Rust builds, and target-based `[rolldown] node`.
 [external_cell_rules_rolldown]
@@ -36,7 +43,7 @@ toolchains = third_party
 
 [parser]
 # Assign every target in these cells to prelude's default host target platform automatically.
-target_platform_detector_spec = target:third_party//...->prelude//platforms:default target:rules_blood//...->prelude//platforms:default target:rules_rolldown//...->prelude//platforms:default
+target_platform_detector_spec = target:third_party//...->prelude//platforms:default target:rules_blood//...->prelude//platforms:default target:rules_proto//...->prelude//platforms:default target:rules_rolldown//...->prelude//platforms:default
 
 [build]
 # Run build and test actions on the local host platform.
