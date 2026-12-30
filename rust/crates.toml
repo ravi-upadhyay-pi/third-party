@@ -1,0 +1,49 @@
+# Single source of truth for `//rust/sync:sync`.
+# Crates are consumed directly via `third_party//rust/<pkg>/<ver>:<pkg>`.
+# Four rolldown 1.2.4 companion crates (rolldown_devtools, rolldown_devtools_action,
+# rolldown_std_utils, string_wizard) are pinned to 1.2.4 because 1.6.0 breaks its API.
+
+[crates]
+anyhow = "1.0.105"
+arcstr = "1.2.0"
+base64 = "0.23.1"
+clap = { version = "4.6.10", features = ["derive"] }
+fast-glob = "1.1.2"
+flate2 = "1.1.11"
+lightningcss = { version = "1.0.0-alpha.72", default-features = false, features = ["bundler"] }
+nodejs-built-in-modules = "1.0.0"
+nodejs-semver = "8.0.1"
+oxc_allocator = "0.144.0"
+oxc_ast = "0.144.0"
+oxc_ast_visit = "0.144.0"
+oxc_codegen = "0.144.0"
+oxc_diagnostics = "0.144.0"
+oxc_parser = "0.144.0"
+oxc_resolver = "11.24.2"
+oxc_semantic = "0.144.0"
+oxc_span = "0.144.0"
+oxc_transformer = "0.144.0"
+oxc_transformer_plugins = "0.144.0"
+rayon = "1.12.0"
+rolldown = "1.2.4"
+rolldown_common = "1.2.4"
+rolldown_devtools = "1.2.4"
+rolldown_devtools_action = "1.2.4"
+rolldown_error = "1.2.4"
+rolldown_plugin = "1.2.4"
+rolldown_sourcemap = "1.2.4"
+rolldown_std_utils = "1.2.4"
+rquickjs = { version = "0.15.0", features = ["loader"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+serde_yaml_ng = "0.10.0"
+sha2 = "0.11.3"
+string_wizard = "1.2.4"
+tar = { version = "0.4.47", default-features = false }
+tempfile = "3.27.0"
+tokio = { version = "1.55.0", features = ["rt-multi-thread"] }
+tsrs_compiler = "7.1.0"
+tsrs_core = "7.1.0"
+tsrs_module = "7.1.0"
+tsrs_tsoptions = "7.1.0"
+tsrs_vfs = "7.1.0"
