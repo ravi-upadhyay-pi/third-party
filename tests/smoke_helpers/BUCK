@@ -1,0 +1,24 @@
+load("@rules_blood//buck2:defs.bzl", "blood_binary", "blood_lint")
+
+_CAPS = [
+    "Env",
+    "Fs",
+    "Process",
+    "Stdio",
+]
+
+blood_binary(
+    name = "capture_stdout",
+    srcs = ["capture_stdout.blood"],
+    caps = _CAPS,
+    visibility = ["//tests/..."],
+)
+
+blood_lint(
+    name = "capture_stdout_lint",
+    caps = _CAPS,
+    dead = True,
+    entries = ["capture_stdout.main"],
+    package_name = "capture_stdout",
+    srcs = ["capture_stdout.blood"],
+)
