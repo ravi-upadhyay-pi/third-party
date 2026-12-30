@@ -1,0 +1,185 @@
+use anyhow::{Result, anyhow};
+use lightningcss::printer::PrinterOptions;
+use lightningcss::stylesheet::{ParserOptions, StyleSheet};
+use oxc_allocator::Allocator;
+use oxc_parser::Parser;
+use oxc_span::SourceType;
+use rolldown::{Bundler, BundlerOptions, InputItem};
+use rquickjs::{Context as JsContext, Runtime as JsRuntime};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::sync::Arc;
+use tempfile::tempdir;
+use tokio::runtime::Runtime as TokioRuntime;
+use tsrs_compiler::{
+    ProgramOptions, get_diagnostics_of_any_program, new_cached_fs_compiler_host, new_program,
+};
+use tsrs_core::tspath::to_path;
+use tsrs_core::{Context as TsContext, P};
+use tsrs_tsoptions::{
+    ParseConfigHost, parse_config_file_text_to_json, parse_json_config_file_content,
+};
+use tsrs_vfs::{FS, bundled, vfstest};
+
+/// Minimal payload used to verify `serde` derive proc-macro expansion and JSON round-tripping.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+struct Greeting {
+    message: String,
+    count: u32,
+}
+
+/// Minimal `tsrs_tsoptions::ParseConfigHost` backed by an in-memory virtual filesystem so
+/// `tsconfig.json` parsing runs without touching host disk paths.
+struct ConfigHost(Arc<dyn FS>);
+
+impl ParseConfigHost for ConfigHost {
+    fn fs(&self) -> &dyn FS {
+        self.0.as_ref()
+    }
+
+    fn get_current_directory(&self) -> &str {
+        "/"
+    }
+}
+
+/// Verifies proc-macro crates (`serde_derive`) and `serde_json` build and execute cleanly.
+#[test]
+fn serde_json_round_trip_preserves_struct_fields() -> Result<()> {
+    // Arrange: build a serializable payload.
+    let original = Greeting {
+        message: "hello".into(),
+        count: 42,
+    };
+
+    // Act: serialize to JSON and deserialize back.
+    let encoded = serde_json::to_string(&original)?;
+    let decoded: Greeting = serde_json::from_str(&encoded)?;
+
+    // Assert: round-tripped struct equals the original.
+    assert_eq!(decoded, original);
+    Ok(())
+}
+
+/// Verifies the pure-Rust `oxc` parser and arena allocator crates compile and parse TypeScript.
+#[test]
+fn oxc_parser_valid_typescript_parses_without_errors() {
+    // Arrange: prepare allocator and a TypeScript snippet.
+    let allocator = Allocator::default();
+    let source = "export const answer: number = 42;";
+
+    // Act: parse the source as TypeScript.
+    let parsed = Parser::new(&allocator, source, SourceType::ts()).parse();
+
+    // Assert: parsing completes with one statement and no errors.
+    assert!(parsed.diagnostics.is_empty());
+    assert_eq!(parsed.program.body.len(), 1);
+}
+
+/// Exercises `rolldown` bundling on a Tokio runtime, which transitively builds and links
+/// `blake3`'s C/assembly SIMD build script and `ts-rs` proc-macro dependencies.
+#[test]
+fn rolldown_single_entry_bundles_javascript() -> Result<()> {
+    // Arrange: write a single entry module in a temporary directory.
+    let dir = tempdir()?;
+    let entry = dir.path().join("index.js");
+    fs::write(&entry, "export const value = 1 + 2;\n")?;
+    let options = BundlerOptions {
+        input: Some(vec![InputItem {
+            name: Some("index".into()),
+            import: entry.to_string_lossy().into_owned(),
+        }]),
+        cwd: Some(dir.path().to_path_buf()),
+        ..Default::default()
+    };
+
+    // Act: generate the bundle on a Tokio runtime.
+    let output = TokioRuntime::new()?.block_on(async {
+        Bundler::new(options)
+            .expect("bundler init")
+            .generate()
+            .await
+            .expect("bundle generate")
+    });
+
+    // Assert: bundler emits at least one chunk.
+    assert!(!output.assets.is_empty());
+    Ok(())
+}
+
+/// Exercises `tsrs_compiler` type-checking against bundled lib declarations, verifying
+/// `tsrs_core`'s build script (which emits the `compressed_ptrs` cfg flag) and VFS crates.
+#[test]
+fn tsrs_compiler_valid_typescript_reports_no_diagnostics() -> Result<()> {
+    // Arrange: build an in-memory TypeScript project with bundled lib files.
+    let files: Arc<dyn FS> = Arc::new(bundled::wrap_fs(vfstest::from_map(
+        [("/index.ts", "export const answer: number = 42;\n")],
+        true,
+    )));
+    let name = "/tsconfig.json";
+    let tsconfig = r#"{"compilerOptions":{"strict":true,"noEmit":true},"files":["index.ts"]}"#;
+    let (json, parse_errors) =
+        parse_config_file_text_to_json(name, to_path(name, "/", true), tsconfig);
+    assert!(parse_errors.is_empty());
+    let config = parse_json_config_file_content(
+        json,
+        &ConfigHost(Arc::clone(&files)),
+        "/",
+        None,
+        name,
+        &[],
+        None,
+    );
+    let host = new_cached_fs_compiler_host("/", files, &bundled::lib_path(), None, None, None);
+    let context = TsContext::background();
+
+    // Act: type-check the program with tsrs.
+    let program = new_program(&context, ProgramOptions::new(P::new(config), host))
+        .map_err(|error| anyhow!("{error:?}"))?;
+    let diagnostics = get_diagnostics_of_any_program(
+        &context,
+        program,
+        None,
+        false,
+        &mut |ctx, file| program.get_bind_diagnostics(ctx, file),
+        &mut |ctx, file| program.get_semantic_diagnostics(ctx, file),
+    );
+
+    // Assert: valid TypeScript produces zero diagnostics.
+    assert!(diagnostics.is_empty());
+    Ok(())
+}
+
+/// Verifies `rquickjs` compiles and statically links the QuickJS C library via `rquickjs-sys`'s
+/// build script and the system C toolchain.
+#[test]
+fn rquickjs_simple_expression_evaluates_in_quickjs() -> Result<()> {
+    // Arrange: initialize a QuickJS runtime and context.
+    let runtime = JsRuntime::new()?;
+    let context = JsContext::full(&runtime)?;
+
+    // Act: evaluate a JavaScript expression.
+    let result: i32 = context.with(|ctx| ctx.eval("20 + 22"))?;
+
+    // Assert: QuickJS returns the computed result.
+    assert_eq!(result, 42);
+    Ok(())
+}
+
+/// Verifies `lightningcss` CSS parsing and minification, covering `parcel_selectors`'s
+/// build-script code generation.
+#[test]
+fn lightningcss_stylesheet_minifies_css() -> Result<()> {
+    // Arrange: parse a CSS rule.
+    let sheet = StyleSheet::parse("a { color: #ff0000; }", ParserOptions::default())
+        .map_err(|error| anyhow!("{error}"))?;
+
+    // Act: print the stylesheet with minification enabled.
+    let printed = sheet.to_css(PrinterOptions {
+        minify: true,
+        ..Default::default()
+    })?;
+
+    // Assert: hex red is minified to the shortest token.
+    assert_eq!(printed.code, "a{color:red}");
+    Ok(())
+}

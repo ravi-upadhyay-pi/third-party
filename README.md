@@ -43,3 +43,37 @@ The root `BUCK` file exports shared Buck2 toolchains — including a hermetic Ru
 - `//rust_toolchain:sysroot` / `//:rust` — pinned Rust 1.101.0 `rustc` and `rust-std` sysroot selected for the host platform (`linux-x86_64`, `linux-aarch64`, `macos-aarch64`, `macos-x86_64`).
 - `//zig:zig` — pinned Zig release archive selected for the host platform (`linux-x86_64`, `linux-aarch64`, `macos-aarch64`, `macos-x86_64`).
 - `//zig:wasm_ld` — executable `wasm-ld` wrapper delegating to Zig's bundled LLD WebAssembly linker (`zig wasm-ld`), suitable for Buck2 rules and `.buckconfig` overrides such as `[blood] wasm_ld = third_party//zig:wasm_ld`.
+
+## Rust crates (Buck2)
+
+Rust crates under `rust/` are stored as per-crate/version packages (`rust/<pkg>/<ver>/BUCK`) generated from `rust/crates.toml`. Library targets are `PUBLIC`, and no `Cargo.toml`, `Cargo.lock`, `reindeer.toml`, `fixups/`, or crate sources are checked into git.
+
+### Using crates
+
+```starlark
+rust_library(
+    name = "my_lib",
+    srcs = ["lib.rs"],
+    deps = [
+        "third_party//rust/anyhow/1.0.105:anyhow",
+        "third_party//rust/serde/1.0.230:serde",
+    ],
+)
+```
+
+### Adding, updating, or removing Rust crates
+
+Requires `cargo` and `reindeer` on `PATH`. Run from the repository root:
+
+```sh
+# Regenerate rust/<pkg>/<ver>/BUCK from rust/crates.toml:
+buck2 run //rust/sync:sync
+
+# Add or update a crate (optional --no-default-features, --features a,b):
+buck2 run //rust/sync:sync -- add <name> <version>
+
+# Remove a crate and prune unused packages:
+buck2 run //rust/sync:sync -- remove <name>
+```
+
+`//rust/sync:sync` synthesizes a temporary Cargo and `reindeer` workspace in the system temporary directory, runs `reindeer buckify` there (generating `buildscript.run` fixups for any build scripts it reports), splits the generated rules into `rust/<pkg>/<ver>/BUCK`, prunes stale version directories, and rewrites `rust/crates.toml` cleanly sorted.
