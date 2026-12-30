@@ -51,42 +51,26 @@ HermeticRustDistInfo = provider(
 )
 
 def _rust_sysroot_impl(ctx):
-    """Downloads `rustc` and `rust-std` and merges them into one self-contained sysroot directory.
+    """Merges unpacked `rustc` and `rust-std` directories into one self-contained sysroot.
 
     Co-locating `bin/rustc`, `lib/librustc_driver*`, and `lib/rustlib/<triple>/lib/` under a single
     root lets `rustc` locate its own dynamic libraries and standard library automatically in both
     regular compilations and `cargo_buildscript` shims without requiring host `rustup`.
     """
-    rustc_archive = ctx.actions.download_file(
-        "rustc.tar.xz",
-        ctx.attrs.rustc_url,
-        sha256 = ctx.attrs.rustc_sha256,
-        size_bytes = ctx.attrs.rustc_size_bytes,
-        has_content_based_path = True,
-    )
-    std_archive = ctx.actions.download_file(
-        "rust-std.tar.xz",
-        ctx.attrs.std_url,
-        sha256 = ctx.attrs.std_sha256,
-        size_bytes = ctx.attrs.std_size_bytes,
-        has_content_based_path = True,
-    )
+    rustc_dir = ctx.attrs.rustc_dir[DefaultInfo].default_outputs[0]
+    std_dir = ctx.attrs.std_dir[DefaultInfo].default_outputs[0]
     triple = ctx.attrs.triple
-    rustc_prefix = "rustc-{v}-{t}/rustc".format(v = RUST_VERSION, t = triple)
-    std_prefix = "rust-std-{v}-{t}/rust-std-{t}".format(v = RUST_VERSION, t = triple)
     sysroot = ctx.actions.declare_output("sysroot", dir = True)
-    # Strip the `<pkg>-<ver>-<triple>/<component>/` prefix and omit `share/` docs/manpages to keep
-    # the cached sysroot compact while preserving `bin/`, `lib/`, and `libexec/`.
+    # Omit `share/` docs/manpages while preserving `bin/`, `lib/`, and `libexec/` so the cached
+    # sysroot stays compact.
     ctx.actions.run(
         cmd_args(
-            ctx.attrs._extract_script,
-            rustc_archive,
-            std_archive,
+            ctx.attrs._merge_tool[RunInfo],
+            rustc_dir,
+            std_dir,
             sysroot.as_output(),
-            rustc_prefix,
-            std_prefix,
         ),
-        category = "rust_sysroot_extract",
+        category = "rust_sysroot_merge",
     )
     rustc = RunInfo(args = cmd_args(sysroot.project("bin/rustc"), hidden = [sysroot]))
     rustdoc = RunInfo(args = cmd_args(sysroot.project("bin/rustdoc"), hidden = [sysroot]))
@@ -102,17 +86,13 @@ def _rust_sysroot_impl(ctx):
     ]
 
 rust_sysroot = rule(
-    doc = "Downloads and assembles a merged Rust compiler and standard-library sysroot directory.",
+    doc = "Assembles a merged Rust compiler and standard-library sysroot directory.",
     impl = _rust_sysroot_impl,
     attrs = {
-        "rustc_sha256": attrs.string(),
-        "rustc_size_bytes": attrs.int(),
-        "rustc_url": attrs.string(),
-        "std_sha256": attrs.string(),
-        "std_size_bytes": attrs.int(),
-        "std_url": attrs.string(),
+        "rustc_dir": attrs.dep(providers = [DefaultInfo]),
+        "std_dir": attrs.dep(providers = [DefaultInfo]),
         "triple": attrs.string(),
-        "_extract_script": attrs.source(default = "//rust_toolchain:extract_sysroot.sh"),
+        "_merge_tool": attrs.exec_dep(default = "//rust_toolchain:merge_sysroot", providers = [RunInfo]),
     },
 )
 
