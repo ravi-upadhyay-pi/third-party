@@ -1,0 +1,57 @@
+load(":defs.bzl", "RUST_RELEASES", "rust_sysroot")
+
+config_setting(
+    name = "linux_x86_64",
+    constraint_values = [
+        "prelude//os/constraints:linux",
+        "prelude//cpu/constraints:x86_64",
+    ],
+)
+
+config_setting(
+    name = "linux_aarch64",
+    constraint_values = [
+        "prelude//os/constraints:linux",
+        "prelude//cpu/constraints:arm64",
+    ],
+)
+
+config_setting(
+    name = "macos_aarch64",
+    constraint_values = [
+        "prelude//os/constraints:macos",
+        "prelude//cpu/constraints:arm64",
+    ],
+)
+
+config_setting(
+    name = "macos_x86_64",
+    constraint_values = [
+        "prelude//os/constraints:macos",
+        "prelude//cpu/constraints:x86_64",
+    ],
+)
+
+_SELECT_MAP = {
+    ":linux_x86_64": "x86_64-unknown-linux-gnu",
+    ":linux_aarch64": "aarch64-unknown-linux-gnu",
+    ":macos_aarch64": "aarch64-apple-darwin",
+    ":macos_x86_64": "x86_64-apple-darwin",
+}
+
+export_file(
+    name = "extract_sysroot.sh",
+    visibility = ["PUBLIC"],
+)
+
+rust_sysroot(
+    name = "sysroot",
+    rustc_sha256 = select({cfg: RUST_RELEASES[t]["rustc_sha256"] for cfg, t in _SELECT_MAP.items()}),
+    rustc_size_bytes = select({cfg: RUST_RELEASES[t]["rustc_size_bytes"] for cfg, t in _SELECT_MAP.items()}),
+    rustc_url = select({cfg: RUST_RELEASES[t]["rustc_url"] for cfg, t in _SELECT_MAP.items()}),
+    std_sha256 = select({cfg: RUST_RELEASES[t]["std_sha256"] for cfg, t in _SELECT_MAP.items()}),
+    std_size_bytes = select({cfg: RUST_RELEASES[t]["std_size_bytes"] for cfg, t in _SELECT_MAP.items()}),
+    std_url = select({cfg: RUST_RELEASES[t]["std_url"] for cfg, t in _SELECT_MAP.items()}),
+    triple = select(_SELECT_MAP),
+    visibility = ["PUBLIC"],
+)
