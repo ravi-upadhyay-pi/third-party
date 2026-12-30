@@ -41,6 +41,7 @@ This updates `npm/tarballs.json` and regenerates both `BUCK` and `BUILD.bazel` t
 The root `BUCK` file exports shared Buck2 toolchains — including a hermetic Rust 1.101.0 toolchain (`//:rust`, backed by `//rust_toolchain:sysroot`) alongside system `cxx`, `python_bootstrap`, `genrule`, `test`, and `remote_test_execution` toolchains — so downstream workspaces can set `toolchains = third_party` under `[cell_aliases]` without defining a `toolchains/` package or installing host `rustup`.
 
 - `//rust_toolchain:sysroot` / `//:rust` — pinned Rust 1.101.0 `rustc` and `rust-std` sysroot selected for the host platform (`linux-x86_64`, `linux-aarch64`, `macos-aarch64`, `macos-x86_64`).
+- `//node:node` — pinned Node.js v24.24.0 LTS standalone `node` binary selected for the host platform, exposing both `DefaultInfo` (for build actions and plugin inputs) and `RunInfo` (for `exec_dep` toolchains and `buck2 run`). Consuming `//node:node` directly has no `rules_blood` dependency. Standalone tests in this repository use `@rules_blood` (`7a15d2b0ffe7b8c1379d89d8aeb3b05ec63ec0fd`) and require Clang 16+ on the host (overridable via `[blood] cc`).
 - `//zig:zig` — pinned Zig release archive selected for the host platform (`linux-x86_64`, `linux-aarch64`, `macos-aarch64`, `macos-x86_64`).
 - `//zig:wasm_ld` — executable `wasm-ld` wrapper delegating to Zig's bundled LLD WebAssembly linker (`zig wasm-ld`), suitable for Buck2 rules and `.buckconfig` overrides such as `[blood] wasm_ld = third_party//zig:wasm_ld`.
 
