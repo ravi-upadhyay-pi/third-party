@@ -12,6 +12,7 @@ rust_test(
         "//rust/oxc_parser/0.144.0:oxc_parser",
         "//rust/oxc_span/0.144.0:oxc_span",
         "//rust/rolldown/1.2.4:rolldown",
+        "//rust/rolldown_dev/1.2.4:rolldown_dev",
         "//rust/rquickjs/0.15.0:rquickjs",
         "//rust/serde/1.0.230:serde",
         "//rust/serde_json/1.0.157:serde_json",

@@ -42,5 +42,6 @@ cargo.rust_library(
         "ioctl",
         "no_std",
     ],
+    target_compatible_with = ["prelude//os/constraints:linux"],
     visibility = ["PUBLIC"],
 )

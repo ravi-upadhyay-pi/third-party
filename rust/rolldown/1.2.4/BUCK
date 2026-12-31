@@ -36,6 +36,7 @@ cargo.rust_library(
     },
     features = [
         "default",
+        "experimental",
         "serde",
     ],
     visibility = ["PUBLIC"],

@@ -4,11 +4,14 @@ use lightningcss::stylesheet::{ParserOptions, StyleSheet};
 use oxc_allocator::Allocator;
 use oxc_parser::Parser;
 use oxc_span::SourceType;
-use rolldown::{Bundler, BundlerOptions, InputItem};
+use rolldown::{Bundler, BundlerOptions, ExperimentalOptions, InputItem};
+use rolldown_dev::{BundlerConfig, DevEngine, DevOptions, RebuildStrategy};
 use rquickjs::{Context as JsContext, Runtime as JsRuntime};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::sync::Arc;
+use std::iter;
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
 use tempfile::tempdir;
 use tokio::runtime::Runtime as TokioRuntime;
 use tsrs_compiler::{
@@ -103,6 +106,74 @@ fn rolldown_single_entry_bundles_javascript() -> Result<()> {
 
     // Assert: bundler emits at least one chunk.
     assert!(!output.assets.is_empty());
+    Ok(())
+}
+
+/// Exercises `rolldown_dev` with `rolldown`'s `experimental` feature, including the native file
+/// watcher crates behind it.
+#[test]
+fn dev_engine_edited_file_rebuilds_bundle() -> Result<()> {
+    // Arrange: run a dev engine that reports every build.
+    let dir = tempdir()?;
+    let entry = dir.path().join("index.js");
+    fs::write(&entry, "console.log('before');\n")?;
+    let config = BundlerConfig::new(
+        BundlerOptions {
+            input: Some(vec!["./index.js".to_string().into()]),
+            cwd: Some(dir.path().to_path_buf()),
+            experimental: Some(ExperimentalOptions {
+                incremental_build: Some(true),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+        vec![],
+    );
+    let (sender, builds) = mpsc::channel();
+    let options = DevOptions {
+        rebuild_strategy: Some(RebuildStrategy::Always),
+        // A panic in here would stop the engine, so failed builds are reported too.
+        on_output: Some(Arc::new(move |result| {
+            let build = result.map_err(|error| format!("{error:?}")).map(|output| {
+                let files = output.assets.iter().map(|asset| asset.content_as_bytes());
+                files
+                    .map(|code| String::from_utf8_lossy(code).into_owned())
+                    .collect::<String>()
+            });
+            let _ = sender.send(build);
+        })),
+        ..Default::default()
+    };
+    let runtime = TokioRuntime::new()?;
+    let engine = DevEngine::new(config, options).expect("dev engine init");
+    let started = runtime.block_on(engine.run());
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut seen = Vec::new();
+    // Other builds may come first, as the watcher can see a write halfway.
+    let mut wait_for = |text: &str| {
+        let next = || {
+            builds
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .ok()
+        };
+        iter::from_fn(next).any(|build| {
+            let is_match = build.as_ref().is_ok_and(|code| code.contains(text));
+            seen.push(build);
+            is_match
+        })
+    };
+    let has_first = wait_for("before");
+
+    // Act: edit the entry and wait for the watcher to trigger a build.
+    let edited = fs::write(&entry, "console.log('after');\n");
+    let has_second = wait_for("after");
+
+    // Assert: a build had the old code, and a later one the new code.
+    let closed = runtime.block_on(engine.close());
+    started.expect("dev engine run");
+    edited?;
+    closed.expect("dev engine close");
+    assert!(has_first && has_second, "builds: {seen:#?}");
     Ok(())
 }
 
