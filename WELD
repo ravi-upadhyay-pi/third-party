@@ -1,0 +1,4 @@
+repo(
+    name = "third_party",
+    toolchains = ["//:rust", "//:cxx"],
+)

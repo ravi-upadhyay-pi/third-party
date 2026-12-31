@@ -33,9 +33,8 @@ NODE_RELEASES = {
 def _node_binary_impl(ctx):
     """Exposes the extracted `node` executable with both `DefaultInfo` and `RunInfo`.
 
-    Returns `DefaultInfo` so build actions and `plugin(inputs = ...)` can consume the
-    binary as a file artifact, and `RunInfo` so `exec_dep` toolchains and `buck2 run`
-    can execute it.
+    Returns `DefaultInfo` so build actions can consume the binary as a file artifact,
+    and `RunInfo` so `exec_dep` toolchains and `weld run` can execute it.
     """
     node = ctx.attrs.binary
     return [
@@ -44,7 +43,7 @@ def _node_binary_impl(ctx):
     ]
 
 node_binary = rule(
-    doc = "Re-exports the extracted `node` binary as a runnable Buck2 target.",
+    doc = "Re-exports the extracted `node` binary as a runnable Weld target.",
     impl = _node_binary_impl,
     attrs = {
         "binary": attrs.source(),

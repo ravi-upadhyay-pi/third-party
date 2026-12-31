@@ -1,13 +1,11 @@
-"""Test rule verifying `//zig:zig` and `//zig:wasm_ld` via Blood in Buck2 build and test actions."""
+"""Test rule verifying `//zig:zig` and `//zig:wasm_ld` in Weld build and test actions."""
 
 def _zig_smoke_test_impl(ctx):
-    wasm_ld_artifact = ctx.attrs.wasm_ld[DefaultInfo].default_outputs[0]
     version_out = ctx.actions.declare_output("wasm_ld_version.txt")
-    # Execute the wrapper via DefaultInfo inside a build action to verify `with_inputs = True` materializes `zig`.
     ctx.actions.run(
         cmd_args(
             ctx.attrs._capture_tool[RunInfo],
-            wasm_ld_artifact,
+            ctx.attrs.wasm_ld[RunInfo],
             version_out.as_output(),
             "--version",
         ),
@@ -16,14 +14,14 @@ def _zig_smoke_test_impl(ctx):
     cmd = cmd_args(
         ctx.attrs.runner[RunInfo],
         ctx.attrs.zig[RunInfo],
-        ctx.attrs.wasm_ld[RunInfo],
         version_out,
+        ctx.attrs.wasm_ld[RunInfo].args,
     )
     return [
         DefaultInfo(default_output = version_out),
-        ExternalRunnerTestInfo(
-            type = "custom",
-            command = [cmd],
+        TestInfo(
+            name = ctx.label.name,
+            command = cmd,
             run_from_project_root = True,
         ),
     ]
@@ -35,6 +33,7 @@ zig_smoke_test = rule(
         "runner": attrs.exec_dep(providers = [RunInfo]),
         "wasm_ld": attrs.exec_dep(providers = [RunInfo]),
         "zig": attrs.exec_dep(providers = [RunInfo]),
-        "_capture_tool": attrs.exec_dep(default = "//tests/smoke_helpers:capture_stdout", providers = [RunInfo]),
+        "_capture_tool": attrs.exec_dep(default = "@third_party//tests/smoke_helpers:capture_stdout", providers = [RunInfo]),
     },
+    is_test = True,
 )

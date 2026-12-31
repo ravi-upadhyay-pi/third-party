@@ -1,3 +1,2 @@
-buck-out/
-.buckconfig.local
-bazel-*
+weld-out/
+.weld.local

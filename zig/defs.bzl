@@ -39,7 +39,7 @@ def _zig_binary_impl(ctx):
     ]
 
 zig_binary = rule(
-    doc = "Re-exports the extracted `zig` binary as a runnable Buck2 target.",
+    doc = "Re-exports the extracted `zig` binary as a runnable Weld target.",
     impl = _zig_binary_impl,
     attrs = {
         "binary": attrs.source(),
@@ -47,50 +47,45 @@ zig_binary = rule(
 )
 
 def _zig_wasm_ld_impl(ctx):
-    """Generates an executable `wasm-ld` wrapper delegating to `zig wasm-ld`.
-
-    The wrapper resolves the materialized `zig` path relative to the workspace root
-    even when invoked from a temporary working directory (such as a compiler's
-    staged build sandbox), and attaches `zig` via `with_inputs = True` and `hidden`
-    so Buck2 materializes both artifacts in every consuming action.
-    """
+    """Builds a standalone native `wasm-ld` executable delegating to sibling `zig wasm-ld`."""
+    zig_archive = ctx.attrs.archive
     zig = ctx.attrs.zig
-    # Embed the workspace-relative artifact path so the wrapper stays relocatable and cacheable.
-    script = cmd_args(
-        "#!/bin/sh",
-        "set -eu",
-        cmd_args('zig_rel="', zig, '"', delimiter = ""),
-        'if [ -x "$zig_rel" ]; then',
-        '  exec "$zig_rel" wasm-ld "$@"',
-        "fi",
-        # When called via an absolute path from another working directory, walk up from the wrapper to the workspace root.
-        'dir=$(CDPATH= cd "$(dirname "$0")" && pwd)',
-        'while [ "$dir" != "/" ] && [ ! -x "$dir/$zig_rel" ]; do',
-        '  dir=$(dirname "$dir")',
-        "done",
-        'if [ ! -x "$dir/$zig_rel" ]; then',
-        '  printf "third_party//zig:wasm_ld: could not locate %s from %s\\n" "$zig_rel" "$0" >&2',
-        "  exit 1",
-        "fi",
-        'exec "$dir/$zig_rel" wasm-ld "$@"',
-        "",
-        delimiter = "\n",
+    shim = ctx.actions.declare_output("wasm-ld-bin")
+    ctx.actions.run(
+        cmd_args(
+            zig,
+            "cc",
+            "-O2",
+            ctx.attrs.src,
+            "-o",
+            shim.as_output(),
+            hidden = [zig_archive],
+        ),
+        category = "zig_wasm_ld_shim",
+        env = {
+            "ZIG_GLOBAL_CACHE_DIR": ".zig-global-cache",
+            "ZIG_LOCAL_CACHE_DIR": ".zig-local-cache",
+        },
     )
-    wrapper = ctx.actions.write(
-        "wasm-ld",
-        script,
-        is_executable = True,
-        with_inputs = True,
+    bundle = ctx.actions.symlinked_dir(
+        "wasm_ld_bundle",
+        {
+            "wasm-ld": shim,
+            "zig": zig,
+        },
     )
+    wasm_ld_bin = bundle.project("wasm-ld")
     return [
-        DefaultInfo(default_output = wrapper),
-        RunInfo(args = cmd_args(wrapper, hidden = [zig])),
+        DefaultInfo(default_output = wasm_ld_bin),
+        RunInfo(args = cmd_args(wasm_ld_bin, hidden = [bundle])),
     ]
 
 zig_wasm_ld = rule(
-    doc = "Generates an executable `wasm-ld` wrapper backed by a hermetic `zig` binary.",
+    doc = "Builds a relocatable native `wasm-ld` executable backed by Zig's bundled LLD.",
     impl = _zig_wasm_ld_impl,
     attrs = {
+        "archive": attrs.source(),
+        "src": attrs.source(),
         "zig": attrs.source(),
     },
 )

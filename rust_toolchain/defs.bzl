@@ -1,6 +1,4 @@
-"""Rules for a hermetic Rust 1.101.0 toolchain assembled from official rustc and rust-std archives."""
-
-load("@prelude//rust:rust_toolchain.bzl", "PanicRuntime", "RustToolchainInfo")
+"""Rules for a hermetic Rust 1.101.0 sysroot assembled from official rustc and rust-std archives."""
 
 RUST_VERSION = "1.101.0"
 
@@ -40,49 +38,23 @@ RUST_RELEASES = {
     },
 }
 
-HermeticRustDistInfo = provider(
-    doc = "Merged Rust sysroot directory and runnable compiler tools (`rustc`, `rustdoc`).",
-    fields = [
-        "rustc",
-        "rustdoc",
-        "sysroot",
-        "triple",
-    ],
-)
-
 def _rust_sysroot_impl(ctx):
-    """Merges unpacked `rustc` and `rust-std` directories into one self-contained sysroot.
-
-    Co-locating `bin/rustc`, `lib/librustc_driver*`, and `lib/rustlib/<triple>/lib/` under a single
-    root lets `rustc` locate its own dynamic libraries and standard library automatically in both
-    regular compilations and `cargo_buildscript` shims without requiring host `rustup`.
-    """
-    rustc_dir = ctx.attrs.rustc_dir[DefaultInfo].default_outputs[0]
-    std_dir = ctx.attrs.std_dir[DefaultInfo].default_outputs[0]
-    triple = ctx.attrs.triple
-    sysroot = ctx.actions.declare_output("sysroot", dir = True)
-    # Omit `share/` docs/manpages while preserving `bin/`, `lib/`, and `libexec/` so the cached
-    # sysroot stays compact.
-    ctx.actions.run(
-        cmd_args(
-            ctx.attrs._merge_tool[RunInfo],
-            rustc_dir,
-            std_dir,
-            sysroot.as_output(),
-        ),
-        category = "rust_sysroot_merge",
-    )
-    rustc = RunInfo(args = cmd_args(sysroot.project("bin/rustc"), hidden = [sysroot]))
-    rustdoc = RunInfo(args = cmd_args(sysroot.project("bin/rustdoc"), hidden = [sysroot]))
+    """Merges unpacked `rustc` and `rust-std` directories via `ctx.actions.merged_dir`."""
+    merged = ctx.actions.merged_dir("sysroot", [
+        ctx.attrs.rustc_dir[DefaultInfo].default_output,
+        ctx.attrs.std_dir[DefaultInfo].default_output,
+    ])
+    rustc = merged.project("bin/rustc")
+    rustdoc = merged.project("bin/rustdoc")
     return [
-        DefaultInfo(default_output = sysroot),
-        rustc,
-        HermeticRustDistInfo(
-            rustc = rustc,
-            rustdoc = rustdoc,
-            sysroot = sysroot,
-            triple = triple,
+        DefaultInfo(
+            default_output = merged,
+            sub_targets = {
+                "rustc": [DefaultInfo(default_output = rustc)],
+                "rustdoc": [DefaultInfo(default_output = rustdoc)],
+            },
         ),
+        RunInfo(args = cmd_args(rustc, hidden = [merged])),
     ]
 
 rust_sysroot = rule(
@@ -91,55 +63,5 @@ rust_sysroot = rule(
     attrs = {
         "rustc_dir": attrs.dep(providers = [DefaultInfo]),
         "std_dir": attrs.dep(providers = [DefaultInfo]),
-        "triple": attrs.string(),
-        "_merge_tool": attrs.exec_dep(default = "//rust_toolchain:merge_sysroot", providers = [RunInfo]),
     },
-)
-
-def _hermetic_rust_toolchain_impl(ctx):
-    """Provides `RustToolchainInfo` backed by the merged hermetic `rust_sysroot` distribution."""
-    dist = ctx.attrs.dist[HermeticRustDistInfo]
-    return [
-        DefaultInfo(),
-        RustToolchainInfo(
-            allow_lints = ctx.attrs.allow_lints,
-            # Prelude's `_clippy_wrapper` requires a non-None `RunInfo` during analysis even when clippy is unused.
-            clippy_driver = RunInfo(args = ["clippy-driver"]),
-            clippy_toml = ctx.attrs.clippy_toml[DefaultInfo].default_outputs[0] if ctx.attrs.clippy_toml else None,
-            compiler = dist.rustc,
-            default_edition = ctx.attrs.default_edition,
-            deny_lints = ctx.attrs.deny_lints,
-            doctests = ctx.attrs.doctests,
-            nightly_features = ctx.attrs.nightly_features,
-            panic_runtime = PanicRuntime("unwind"),
-            report_unused_deps = ctx.attrs.report_unused_deps,
-            rustc_binary_flags = ctx.attrs.rustc_binary_flags,
-            rustc_flags = ctx.attrs.rustc_flags,
-            rustc_target_triple = dist.triple,
-            rustc_test_flags = ctx.attrs.rustc_test_flags,
-            rustdoc = dist.rustdoc,
-            rustdoc_flags = ctx.attrs.rustdoc_flags,
-            warn_lints = ctx.attrs.warn_lints,
-        ),
-    ]
-
-hermetic_rust_toolchain = rule(
-    doc = "Declares a Buck2 Rust toolchain using a hermetic `rust_sysroot` distribution.",
-    impl = _hermetic_rust_toolchain_impl,
-    attrs = {
-        "allow_lints": attrs.list(attrs.string(), default = []),
-        "clippy_toml": attrs.option(attrs.dep(providers = [DefaultInfo]), default = None),
-        "default_edition": attrs.option(attrs.string(), default = None),
-        "deny_lints": attrs.list(attrs.string(), default = []),
-        "dist": attrs.exec_dep(providers = [HermeticRustDistInfo]),
-        "doctests": attrs.bool(default = False),
-        "nightly_features": attrs.bool(default = False),
-        "report_unused_deps": attrs.bool(default = False),
-        "rustc_binary_flags": attrs.list(attrs.arg(), default = []),
-        "rustc_flags": attrs.list(attrs.arg(), default = []),
-        "rustc_test_flags": attrs.list(attrs.arg(), default = []),
-        "rustdoc_flags": attrs.list(attrs.arg(), default = []),
-        "warn_lints": attrs.list(attrs.string(), default = []),
-    },
-    is_toolchain_rule = True,
 )

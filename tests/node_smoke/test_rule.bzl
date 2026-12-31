@@ -1,7 +1,7 @@
-"""Rules running `//node:node` smoke checks via Blood in build and test actions."""
+"""Rules running `//node:node` smoke checks in Weld build and test actions."""
 
 def _node_smoke_test_impl(ctx):
-    """Captures `node --version` in a build action and runs the Blood smoke binary in `buck2 test`."""
+    """Captures `node --version` in a build action and runs the smoke binary in `weld test`."""
     node_artifact = ctx.attrs.node[DefaultInfo].default_outputs[0]
     version_out = ctx.actions.declare_output("node_version.txt")
     ctx.actions.run(
@@ -20,9 +20,9 @@ def _node_smoke_test_impl(ctx):
     )
     return [
         DefaultInfo(default_output = version_out),
-        ExternalRunnerTestInfo(
-            type = "custom",
-            command = [cmd],
+        TestInfo(
+            name = ctx.label.name,
+            command = cmd,
             run_from_project_root = True,
         ),
     ]
@@ -33,6 +33,7 @@ node_smoke_test = rule(
     attrs = {
         "node": attrs.exec_dep(providers = [RunInfo]),
         "runner": attrs.exec_dep(providers = [RunInfo]),
-        "_capture_tool": attrs.exec_dep(default = "//tests/smoke_helpers:capture_stdout", providers = [RunInfo]),
+        "_capture_tool": attrs.exec_dep(default = "@third_party//tests/smoke_helpers:capture_stdout", providers = [RunInfo]),
     },
+    is_test = True,
 )

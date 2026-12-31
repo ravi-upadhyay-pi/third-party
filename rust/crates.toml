@@ -1,5 +1,5 @@
 # Single source of truth for `//rust/sync:sync`.
-# Crates are consumed directly via `third_party//rust/<pkg>/<ver>:<pkg>`.
+# Crates are consumed directly via `@third_party//rust/<pkg>/<ver>:<pkg>`.
 # Four rolldown 1.2.4 companion crates (rolldown_devtools, rolldown_devtools_action,
 # rolldown_std_utils, string_wizard) are pinned to 1.2.4 because 1.6.0 breaks its API.
 
