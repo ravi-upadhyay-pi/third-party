@@ -4,6 +4,9 @@
 //! in two passes to enable every reported build script, splits generated rules
 //! into `rust/<pkg>/<ver>/BUCK` with `PUBLIC` library visibility, prunes stale
 //! versions, and rewrites `rust/crates.toml` sorted.
+//!
+//! Versions that already have a package, and the choice between them, stay as they
+//! are unless `rust/crates.toml` requires others.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -83,6 +86,9 @@ struct Block {
     text: String,
 }
 
+/// Dependencies of each `(pkg, ver)`, also as `(pkg, ver)`.
+type LockedPackages = BTreeMap<(String, String), BTreeSet<(String, String)>>;
+
 /// Unique temporary directory removed automatically when dropped.
 struct TempDir(PathBuf);
 
@@ -122,6 +128,8 @@ fn run(args: &[String]) -> Result<(), String> {
     let (header, mut crates) = parse_crates_toml(&content)?;
     apply_command(&mut crates, config.command)?;
     let temp_dir = TempDir::create()?;
+    fs::write(temp_dir.0.join("Cargo.lock"), render_cargo_lock(&read_locked_packages(&config.rust_dir)?))
+        .map_err(|err| format!("write Cargo.lock: {err}"))?;
     let reindeer_buck = generate_reindeer_buck(&crates, &temp_dir.0)?;
     let pkg_count = write_split_packages(&reindeer_buck, &config.rust_dir)?;
     fs::write(&crates_path, render_crates_toml(&header, &crates))
@@ -174,7 +182,7 @@ fn parse_add_args(args: &[&str]) -> Result<Subcommand, String> {
             }
             "--features" => {
                 let raw = args.get(i + 1).ok_or("--features requires a value")?;
-                spec.features = raw.split(',').filter(|s| !s.is_empty()).map(str::to_string).collect();
+                spec.features.extend(raw.split(',').filter(|s| !s.is_empty()).map(str::to_string));
                 i += 2;
             }
             other => return Err(format!("unknown flag for add: {other}")),
@@ -234,6 +242,9 @@ fn parse_crates_toml(content: &str) -> Result<(String, Vec<CrateSpec>), String> 
         return Err("rust/crates.toml missing [crates] section".into());
     }
     crates.sort_by(|a, b| a.name.cmp(&b.name));
+    if let Some(pair) = crates.windows(2).find(|pair| pair[0].name == pair[1].name) {
+        return Err(format!("duplicate crate in rust/crates.toml: {}", pair[0].name));
+    }
     Ok((header, crates))
 }
 
@@ -362,6 +373,26 @@ path = "/dev/null"
     out
 }
 
+/// Renders a `Cargo.lock` with the version and dependencies of each package. Cargo keeps those that
+/// still fit, and fills in the rest.
+fn render_cargo_lock(packages: &LockedPackages) -> String {
+    let mut out = String::from("version = 4\n");
+    for ((name, version), deps) in packages {
+        let deps: String = deps.iter().map(|(dep, ver)| format!(" \"{dep} {ver}\",\n")).collect();
+        out.push_str(&format!(
+            r#"
+[[package]]
+name = "{name}"
+version = "{version}"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+dependencies = [
+{deps}]
+"#
+        ));
+    }
+    out
+}
+
 fn format_crate_toml_line(entry: &CrateSpec, exact_pin: bool) -> String {
     let ver = if exact_pin { format!("={}", entry.version) } else { entry.version.clone() };
     if entry.default_features && entry.features.is_empty() {
@@ -459,37 +490,61 @@ fn write_split_packages(reindeer_buck: &str, rust_dir: &Path) -> Result<usize, S
 
 /// Removes `rust/<pkg>/<ver>` directories absent from `active` and any empty `rust/<pkg>`.
 fn prune_stale_dirs(rust_dir: &Path, active: &BTreeSet<(String, String)>) -> Result<(), String> {
-    let entries = fs::read_dir(rust_dir).map_err(|err| format!("read {}: {err}", rust_dir.display()))?;
-    for entry in entries {
-        let entry = entry.map_err(|err| err.to_string())?;
-        let pkg = entry.file_name().to_string_lossy().into_owned();
-        // Preserve rust/sync/, which contains this CLI itself.
-        if pkg == "sync" || !entry.file_type().map_err(|err| err.to_string())?.is_dir() {
-            continue;
-        }
-        let pkg_path = entry.path();
-        for ver_entry in fs::read_dir(&pkg_path).map_err(|err| err.to_string())? {
-            let ver_entry = ver_entry.map_err(|err| err.to_string())?;
-            let ver = ver_entry.file_name().to_string_lossy().into_owned();
-            if ver_entry.file_type().map_err(|err| err.to_string())?.is_dir()
-                && !active.contains(&(pkg.clone(), ver))
-            {
-                fs::remove_dir_all(ver_entry.path())
-                    .map_err(|err| format!("remove {}: {err}", ver_entry.path().display()))?;
-            }
-        }
+    for (pkg, ver) in list_packages(rust_dir)?.difference(active) {
+        let pkg_path = rust_dir.join(pkg);
+        let ver_path = pkg_path.join(ver);
+        fs::remove_dir_all(&ver_path).map_err(|err| format!("remove {}: {err}", ver_path.display()))?;
         if fs::read_dir(&pkg_path).map_err(|err| err.to_string())?.next().is_none() {
-            fs::remove_dir(&pkg_path)
-                .map_err(|err| format!("remove {}: {err}", pkg_path.display()))?;
+            fs::remove_dir(&pkg_path).map_err(|err| format!("remove {}: {err}", pkg_path.display()))?;
         }
     }
     Ok(())
+}
+
+/// Reads which packages every `rust/<pkg>/<ver>/BUCK` file refers to.
+fn read_locked_packages(rust_dir: &Path) -> Result<LockedPackages, String> {
+    let mut packages = BTreeMap::new();
+    for (pkg, ver) in list_packages(rust_dir)? {
+        let buck_path = rust_dir.join(&pkg).join(&ver).join("BUCK");
+        let content = fs::read_to_string(&buck_path)
+            .map_err(|err| format!("read {}: {err}", buck_path.display()))?;
+        let labels = content.split("//rust/").skip(1).filter_map(|rest| rest.split_once(':'));
+        let deps = labels.filter_map(|(package, _)| package.split_once('/'));
+        let deps = deps.map(|(dep, dep_ver)| (dep.to_string(), dep_ver.to_string())).collect();
+        packages.insert((pkg, ver), deps);
+    }
+    Ok(packages)
+}
+
+/// Lists the `(pkg, ver)` of every `rust/<pkg>/<ver>` directory.
+fn list_packages(rust_dir: &Path) -> Result<BTreeSet<(String, String)>, String> {
+    let mut packages = BTreeSet::new();
+    for pkg in list_subdirs(rust_dir)? {
+        // rust/sync/ contains this CLI itself.
+        if pkg != "sync" {
+            let versions = list_subdirs(&rust_dir.join(&pkg))?;
+            packages.extend(versions.into_iter().map(|ver| (pkg.clone(), ver)));
+        }
+    }
+    Ok(packages)
+}
+
+fn list_subdirs(dir: &Path) -> Result<Vec<String>, String> {
+    let mut names = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|err| format!("read {}: {err}", dir.display()))? {
+        let entry = entry.map_err(|err| err.to_string())?;
+        if entry.file_type().map_err(|err| err.to_string())?.is_dir() {
+            names.push(entry.file_name().to_string_lossy().into_owned());
+        }
+    }
+    Ok(names)
 }
 
 /// Splits monolithic `reindeer` output into per-`(pkg, ver)` `BUCK` file contents.
 fn split_reindeer_buck(content: &str) -> Result<BTreeMap<(String, String), String>, String> {
     let blocks = parse_top_level_blocks(content)?;
     let targets = index_targets(&blocks)?;
+    let only_os = find_single_os_targets(&blocks);
     let mut grouped: BTreeMap<(String, String), Vec<(u8, String)>> = BTreeMap::new();
     for block in blocks {
         if block.rule == "alias" {
@@ -498,7 +553,7 @@ fn split_reindeer_buck(content: &str) -> Result<BTreeMap<(String, String), Strin
         let owner = targets
             .get(&block.name)
             .ok_or_else(|| format!("unindexed target {} ({})", block.name, block.rule))?;
-        let rewritten = rewrite_block(&block, owner, &targets)?;
+        let rewritten = rewrite_block(&block, owner, &targets, only_os.get(&block.name).copied())?;
         let order = match block.rule.as_str() {
             "http_archive" => 0,
             "cargo.rust_library" => 1,
@@ -580,8 +635,58 @@ fn index_targets(blocks: &[Block]) -> Result<BTreeMap<String, TargetRef>, String
     Ok(targets)
 }
 
-/// Rewrites a rule block's name, visibility (`PUBLIC` for libraries), and target references.
-fn rewrite_block(block: &Block, owner: &TargetRef, targets: &BTreeMap<String, TargetRef>) -> Result<String, String> {
+/// Finds targets that the crates in `rust/crates.toml` need on only one operating system, which may
+/// not compile on others.
+fn find_single_os_targets(blocks: &[Block]) -> BTreeMap<String, &'static str> {
+    let refs: BTreeMap<&str, Vec<(Option<&str>, &str)>> =
+        blocks.iter().map(|block| (block.name.as_str(), find_refs(&block.text))).collect();
+    let roots = blocks.iter().filter(|block| block.rule == "alias").map(|block| block.name.as_str());
+    let roots: Vec<&str> = roots.collect();
+    let [linux, macos] = ["linux", "macos"].map(|os| {
+        let mut reached = BTreeSet::new();
+        let mut pending = roots.clone();
+        while let Some(name) = pending.pop() {
+            if refs.contains_key(name) && reached.insert(name) {
+                let used = refs[name].iter().filter(|(on, _)| on.is_none_or(|on| on == os));
+                pending.extend(used.map(|(_, target)| *target));
+            }
+        }
+        reached
+    });
+    let only_linux = linux.difference(&macos).map(|name| (name.to_string(), "linux"));
+    let only_macos = macos.difference(&linux).map(|name| (name.to_string(), "macos"));
+    only_linux.chain(only_macos).collect()
+}
+
+/// Finds references to other targets in a rule block, with the operating system of the `platform`
+/// entry that holds them.
+fn find_refs(text: &str) -> Vec<(Option<&str>, &str)> {
+    let mut refs = Vec::new();
+    let mut os = None;
+    let mut entry_end = String::new();
+    for line in text.lines() {
+        if let Some(platform) = line.trim().strip_suffix("\": dict(") {
+            os = platform.trim_start_matches('"').split('-').next();
+            entry_end = format!("{}),", &line[..line.len() - line.trim_start().len()]);
+        } else if line == entry_end {
+            os = None;
+        }
+        let quoted = line.split("\":").skip(1);
+        let located = line.split("$(location :").skip(1);
+        let names = quoted.chain(located).filter_map(|rest| rest.split(['"', '[', ')']).next());
+        refs.extend(names.map(|name| (os, name)));
+    }
+    refs
+}
+
+/// Rewrites a rule block's name, visibility (`PUBLIC` for libraries), and target references, and
+/// limits it to `only_os`.
+fn rewrite_block(
+    block: &Block,
+    owner: &TargetRef,
+    targets: &BTreeMap<String, TargetRef>,
+    only_os: Option<&str>,
+) -> Result<String, String> {
     let mut text = replace_name_attr(&block.text, &block.name, &owner.local_name)?;
     if block.rule == "cargo.rust_library" {
         let updated = text.replace("\n    visibility = [],", "\n    visibility = [\"PUBLIC\"],");
@@ -593,6 +698,21 @@ fn rewrite_block(block: &Block, owner: &TargetRef, targets: &BTreeMap<String, Ta
     if block.rule == "buildscript_run" && !text.contains("\n    visibility = ") {
         let end = text.rfind(')').ok_or_else(|| format!("malformed block {}", block.name))?;
         text.insert_str(end, "    visibility = [],\n");
+    }
+    if let Some(os) = only_os.filter(|_| block.rule != "http_archive") {
+        // `buildscript_run` declares more targets, which take the constraint from a second attribute.
+        let attrs: &[&str] = match block.rule.as_str() {
+            "buildscript_run" => &["buildscript_compatible_with", "target_compatible_with"],
+            _ => &["target_compatible_with"],
+        };
+        let lines: String = attrs
+            .iter()
+            .map(|attr| format!("\n    {attr} = [\"prelude//os/constraints:{os}\"],"))
+            .collect();
+        let end = text
+            .find("\n    visibility = ")
+            .ok_or_else(|| format!("missing visibility attribute on {}", block.name))?;
+        text.insert_str(end, &lines);
     }
     Ok(rewrite_refs(&text, owner, targets))
 }
@@ -808,6 +928,19 @@ mod tests {
     }
 
     #[test]
+    fn parse_args_repeated_features_flag_keeps_all_features() {
+        // Arrange: an `add` invocation that names features twice, with one in common.
+        let args = to_args(&["add", "foo", "1.2.3", "--features", "b,c", "--features", "a,b"]);
+
+        // Act: parse it.
+        let config = parse_args(&args).unwrap();
+
+        // Assert: the features of both flags are merged.
+        let Subcommand::Add(spec) = config.command else { panic!("not add: {config:?}") };
+        assert_eq!(spec.features, ["a", "b", "c"]);
+    }
+
+    #[test]
     fn apply_command_add_and_remove_updates_sorted_and_errors_when_missing() {
         // Arrange: one existing crate entry.
         let mut crates = vec![CrateSpec {
@@ -903,6 +1036,22 @@ anyhow = "1.0.105"
     }
 
     #[test]
+    fn parse_crates_toml_duplicate_crate_fails() {
+        // Arrange: a crates.toml that lists one crate with two versions.
+        let content = r#"[crates]
+tar = "0.4.47"
+anyhow = "1.0.105"
+tar = { version = "0.4.46" }
+"#;
+
+        // Act: parse it.
+        let error = parse_crates_toml(content).unwrap_err();
+
+        // Assert: the crate is named.
+        assert_eq!(error, "duplicate crate in rust/crates.toml: tar");
+    }
+
+    #[test]
     fn render_crates_toml_mixed_entries_matches_expected_toml() {
         // Arrange: header and crate entries covering plain, no-default-features, and feature list forms.
         let header = "# header note\n\n";
@@ -974,6 +1123,222 @@ tar = { version = "0.4.47", default-features = false }
         assert!(toml.contains("anyhow = \"=1.0.105\"\n"));
         assert!(toml.contains("lightningcss = { version = \"=1.0.0-alpha.72\", default-features = false, features = [\"bundler\"] }\n"));
         assert!(toml.contains("tar = { version = \"=0.4.47\", default-features = false }\n"));
+    }
+
+    #[test]
+    fn list_packages_existing_dirs_returns_versions_without_sync() {
+        // Arrange: a rust dir with two versions of a crate, this CLI, and a file.
+        let temp = TempDir::create().unwrap();
+        for dir in ["ahash/0.7.9", "ahash/0.8.17", "syn/3.0.12", "sync/src"] {
+            fs::create_dir_all(temp.0.join(dir)).unwrap();
+        }
+        fs::write(temp.0.join("crates.toml"), "").unwrap();
+
+        // Act: list its packages.
+        let packages = list_packages(&temp.0).unwrap();
+
+        // Assert: every crate version is found, and nothing else.
+        let expected = [("ahash", "0.7.9"), ("ahash", "0.8.17"), ("syn", "3.0.12")];
+        assert_eq!(packages, expected.map(|(pkg, ver)| (pkg.into(), ver.into())).into());
+    }
+
+    #[test]
+    fn render_cargo_lock_existing_packages_keeps_chosen_versions() {
+        // Arrange: a rust dir with two versions of `syn`, where `macros` uses the older one.
+        let temp = TempDir::create().unwrap();
+        let macros = r#"# @generated by `buck2 run //rust/sync:sync`. Do not edit by hand.
+cargo.rust_library(
+    name = "macros",
+    platform = {
+        "linux-x86_64": dict(
+            deps = ["//rust/libc/0.2.192:libc"],
+        ),
+    },
+    deps = ["//rust/syn/2.0.119:syn"],
+)
+"#;
+        for (dir, content) in [("macros/0.7.1", macros), ("syn/2.0.119", ""), ("syn/3.0.12", "")] {
+            fs::create_dir_all(temp.0.join(dir)).unwrap();
+            fs::write(temp.0.join(dir).join("BUCK"), content).unwrap();
+        }
+
+        // Act: render a lockfile from it.
+        let lock = render_cargo_lock(&read_locked_packages(&temp.0).unwrap());
+
+        // Assert: every version is locked, and so is the choice of `macros`.
+        assert_eq!(
+            lock,
+            r#"version = 4
+
+[[package]]
+name = "macros"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+dependencies = [
+ "libc 0.2.192",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "syn"
+version = "2.0.119"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+dependencies = [
+]
+
+[[package]]
+name = "syn"
+version = "3.0.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+dependencies = [
+]
+"#
+        );
+    }
+
+    /// Reindeer output for a crate with version 1.0.0, whose attributes include `attrs`.
+    fn library(name: &str, attrs: &str) -> String {
+        format!(
+            r#"
+cargo.rust_library(
+    name = "{name}-1",
+    srcs = [":{name}-1.0.0.crate"],
+    env = {{
+        "CARGO_PKG_NAME": "{name}",
+        "CARGO_PKG_VERSION": "1.0.0",
+    }},
+{attrs}    visibility = [],
+)
+"#
+        )
+    }
+
+    /// Reindeer output for a crate listed in `rust/crates.toml` with different dependencies per system.
+    fn watcher() -> String {
+        let alias = r#"
+alias(
+    name = "watcher",
+    actual = ":watcher-1",
+    visibility = ["PUBLIC"],
+)
+"#;
+        let attrs = r#"    platform = {
+        "linux-arm64": dict(
+            deps = [
+                ":both-1",
+                ":inotify-1",
+            ],
+        ),
+        "linux-x86_64": dict(
+            deps = [
+                ":both-1",
+                ":inotify-1",
+            ],
+        ),
+        "macos-arm64": dict(
+            deps = [
+                ":both-1",
+                ":fsevent-1",
+            ],
+        ),
+    },
+    deps = [":everywhere-1"],
+"#;
+        library("watcher", attrs) + alias
+    }
+
+    /// The system that each package's targets are limited to, where `None` is any.
+    fn limits(packages: &BTreeMap<(String, String), String>) -> BTreeMap<&str, Option<&str>> {
+        let limit = |text: &'_ String| {
+            ["linux", "macos"].into_iter().find(|os| {
+                text.contains(&format!("    target_compatible_with = [\"prelude//os/constraints:{os}\"],\n"))
+            })
+        };
+        packages.iter().map(|((pkg, _), text)| (pkg.as_str(), limit(text))).collect()
+    }
+
+    #[test]
+    fn split_reindeer_buck_platform_deps_limits_single_os_crates() {
+        // Arrange: a crate with dependencies on one system, on both, and on one through another crate.
+        let reindeer = [
+            watcher(),
+            library("inotify", "    deps = [\":inotify-sys-1\"],\n"),
+            library("inotify-sys", ""),
+            library("fsevent", "    deps = [\":everywhere-1\"],\n"),
+            library("both", ""),
+            library("everywhere", ""),
+        ];
+
+        // Act: split into per-package BUCK contents.
+        let packages = split_reindeer_buck(&reindeer.concat()).unwrap();
+
+        // Assert: only crates that one system needs are limited to it.
+        let expected = [
+            ("watcher", None),
+            ("inotify", Some("linux")),
+            ("inotify-sys", Some("linux")),
+            ("fsevent", Some("macos")),
+            ("both", None),
+            ("everywhere", None),
+        ];
+        assert_eq!(limits(&packages), expected.into());
+    }
+
+    #[test]
+    fn split_reindeer_buck_listed_platform_dep_stays_unlimited() {
+        // Arrange: a Linux dependency that `rust/crates.toml` also lists.
+        let alias = "alias(\n    name = \"inotify\",\n    actual = \":inotify-1\",\n)\n";
+        let others = ["both", "everywhere", "fsevent"].map(|name| library(name, "")).concat();
+        let reindeer = watcher() + &library("inotify", "") + alias + &others;
+
+        // Act: split into per-package BUCK contents.
+        let packages = split_reindeer_buck(&reindeer).unwrap();
+
+        // Assert: listed crates can be used everywhere.
+        assert_eq!(limits(&packages)["inotify"], None);
+    }
+
+    #[test]
+    fn split_reindeer_buck_single_os_build_script_limits_all_its_targets() {
+        // Arrange: a Linux-only crate with a build script.
+        let build_script = r#"
+http_archive(
+    name = "inotify-1.0.0.crate",
+    urls = ["https://example.invalid/inotify"],
+    visibility = [],
+)
+
+cargo.rust_binary(
+    name = "inotify-1-build-script-build",
+    srcs = [":inotify-1.0.0.crate"],
+    visibility = [],
+)
+
+buildscript_run(
+    name = "inotify-1-build-script-run",
+    package_name = "inotify",
+    buildscript_rule = ":inotify-1-build-script-build",
+    version = "1.0.0",
+)
+"#;
+        let flags = "    rustc_flags = [\"@$(location :inotify-1-build-script-run[rustc_flags])\"],\n";
+        let others = ["both", "everywhere", "fsevent"].map(|name| library(name, "")).concat();
+        let reindeer = watcher() + &library("inotify", flags) + build_script + &others;
+
+        // Act: split into per-package BUCK contents.
+        let packages = split_reindeer_buck(&reindeer).unwrap();
+
+        // Assert: the library, the script, and its run are limited, but the archive is not.
+        let text = &packages[&("inotify".into(), "1.0.0".into())];
+        let blocks = parse_top_level_blocks(text).unwrap();
+        let limited = |attr: &str| {
+            let line = format!("\n    {attr} = [\"prelude//os/constraints:linux\"],\n    ");
+            let rules = blocks.iter().filter(|block| block.text.contains(&line));
+            rules.map(|block| block.rule.as_str()).collect::<Vec<_>>()
+        };
+        let all = ["cargo.rust_library", "cargo.rust_binary", "buildscript_run"];
+        assert_eq!(limited("target_compatible_with"), all);
+        assert_eq!(limited("buildscript_compatible_with"), ["buildscript_run"]);
     }
 
     #[test]

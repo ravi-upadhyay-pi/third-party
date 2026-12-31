@@ -77,4 +77,6 @@ buck2 run //rust/sync:sync -- add <name> <version>
 buck2 run //rust/sync:sync -- remove <name>
 ```
 
-`//rust/sync:sync` synthesizes a temporary Cargo and `reindeer` workspace in the system temporary directory, runs `reindeer buckify` there (generating `buildscript.run` fixups for any build scripts it reports), splits the generated rules into `rust/<pkg>/<ver>/BUCK`, prunes stale version directories, and rewrites `rust/crates.toml` cleanly sorted.
+`//rust/sync:sync` synthesizes a temporary Cargo and `reindeer` workspace in the system temporary directory, runs `reindeer buckify` there (generating `buildscript.run` fixups for any build scripts it reports), splits the generated rules into `rust/<pkg>/<ver>/BUCK`, prunes stale version directories, and rewrites `rust/crates.toml` cleanly sorted. Crates keep the versions that already have a directory unless `rust/crates.toml` requires others; to update one, add it with the new version, or delete its directory before syncing.
+
+Crates that are needed on only one operating system are marked with `target_compatible_with`, so `buck2 build //...` skips them elsewhere. Crates listed in `rust/crates.toml` are available everywhere.
