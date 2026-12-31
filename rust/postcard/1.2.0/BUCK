@@ -34,10 +34,20 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PATCH": "0",
         "CARGO_PKG_VERSION_PRE": "",
     },
-    features = ["alloc"],
+    features = [
+        "alloc",
+        "crc",
+        "default",
+        "heapless",
+        "heapless-cas",
+        "use-crc",
+        "use-std",
+    ],
     visibility = ["PUBLIC"],
     deps = [
         "//rust/cobs/0.3.0:cobs",
+        "//rust/crc/3.4.0:crc",
+        "//rust/heapless/0.7.17:heapless",
         "//rust/serde/1.0.230:serde",
     ],
 )

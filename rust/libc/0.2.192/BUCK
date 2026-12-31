@@ -38,6 +38,7 @@ cargo.rust_library(
     },
     features = [
         "default",
+        "extra_traits",
         "std",
     ],
     rustc_flags = ["@$(location :build-script-run[rustc_flags])"],
@@ -69,6 +70,7 @@ cargo.rust_binary(
     },
     features = [
         "default",
+        "extra_traits",
         "std",
     ],
     visibility = [],
@@ -92,6 +94,7 @@ buildscript_run(
     },
     features = [
         "default",
+        "extra_traits",
         "std",
     ],
     rustc_link_lib = True,

@@ -35,10 +35,12 @@ rolldown_plugin = "1.2.4"
 rolldown_sourcemap = "1.2.4"
 rolldown_std_utils = "1.2.4"
 rquickjs = { version = "0.15.0", features = ["loader"] }
+rusqlite = { version = "0.40.2", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 serde_yaml_ng = "0.10.0"
 sha2 = "0.11.3"
+starlark = "0.14.3"
 string_wizard = "1.2.4"
 tar = { version = "0.4.47", default-features = false }
 tempfile = "3.27.0"

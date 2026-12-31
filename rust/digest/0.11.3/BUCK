@@ -38,6 +38,7 @@ cargo.rust_library(
         "alloc",
         "block-api",
         "default",
+        "mac",
         "oid",
     ],
     named_deps = {
@@ -47,5 +48,6 @@ cargo.rust_library(
     deps = [
         "//rust/block-buffer/0.12.3:block-buffer",
         "//rust/const-oid/0.10.3:const-oid",
+        "//rust/ctutils/0.4.9:ctutils",
     ],
 )

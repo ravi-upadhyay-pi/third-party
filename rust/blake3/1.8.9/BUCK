@@ -38,7 +38,9 @@ cargo.rust_library(
     },
     features = [
         "default",
+        "rayon",
         "std",
+        "traits-preview",
     ],
     platform = {
         "linux-x86_64": dict(
@@ -54,6 +56,8 @@ cargo.rust_library(
         "//rust/arrayvec/0.7.9:arrayvec",
         "//rust/cfg-if/1.0.5:cfg-if",
         "//rust/constant_time_eq/0.6.2:constant_time_eq",
+        "//rust/digest/0.11.3:digest",
+        "//rust/rayon-core/1.13.0:rayon-core",
     ],
 )
 
@@ -82,7 +86,9 @@ cargo.rust_binary(
     },
     features = [
         "default",
+        "rayon",
         "std",
+        "traits-preview",
     ],
     visibility = [],
     deps = ["//rust/cc/1.16.0:cc"],
@@ -106,7 +112,9 @@ buildscript_run(
     },
     features = [
         "default",
+        "rayon",
         "std",
+        "traits-preview",
     ],
     rustc_link_lib = True,
     rustc_link_search = True,

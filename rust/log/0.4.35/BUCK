@@ -34,5 +34,9 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PATCH": "35",
         "CARGO_PKG_VERSION_PRE": "",
     },
+    features = [
+        "alloc",
+        "std",
+    ],
     visibility = ["PUBLIC"],
 )

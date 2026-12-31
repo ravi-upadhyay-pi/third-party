@@ -43,6 +43,8 @@ cargo.rust_library(
         "parsing",
         "printing",
         "proc-macro",
+        "visit",
+        "visit-mut",
     ],
     visibility = ["PUBLIC"],
     deps = [

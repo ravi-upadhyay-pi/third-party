@@ -46,6 +46,7 @@ cargo.rust_library(
         "printing",
         "proc-macro",
         "quote",
+        "visit",
     ],
     rustc_flags = ["@$(location :build-script-run[rustc_flags])"],
     visibility = ["PUBLIC"],
@@ -89,6 +90,7 @@ cargo.rust_binary(
         "printing",
         "proc-macro",
         "quote",
+        "visit",
     ],
     visibility = [],
 )
@@ -119,6 +121,7 @@ buildscript_run(
         "printing",
         "proc-macro",
         "quote",
+        "visit",
     ],
     rustc_link_lib = True,
     rustc_link_search = True,

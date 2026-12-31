@@ -7,7 +7,11 @@ use oxc_span::SourceType;
 use rolldown::{Bundler, BundlerOptions, ExperimentalOptions, InputItem};
 use rolldown_dev::{BundlerConfig, DevEngine, DevOptions, RebuildStrategy};
 use rquickjs::{Context as JsContext, Runtime as JsRuntime};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
+use starlark::environment::{Globals, Module};
+use starlark::eval::Evaluator;
+use starlark::syntax::{AstModule, Dialect};
 use std::fs;
 use std::iter;
 use std::sync::{Arc, mpsc};
@@ -252,5 +256,47 @@ fn lightningcss_stylesheet_minifies_css() -> Result<()> {
 
     // Assert: hex red is minified to the shortest token.
     assert_eq!(printed.code, "a{color:red}");
+    Ok(())
+}
+
+/// Verifies `rusqlite` compiles and links the bundled SQLite C amalgamation via `libsqlite3-sys`.
+#[test]
+fn rusqlite_in_memory_database_round_trips_rows() -> Result<()> {
+    // Arrange: open an in-memory SQLite database and create a table.
+    let connection = Connection::open_in_memory()?;
+    connection.execute(
+        "CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL)",
+        [],
+    )?;
+
+    // Act: insert a row and read it back.
+    connection.execute("INSERT INTO items (name) VALUES (?1)", ["alpha"])?;
+    let name: String =
+        connection.query_row("SELECT name FROM items WHERE id = 1", [], |row| row.get(0))?;
+
+    // Assert: queried row matches the inserted value.
+    assert_eq!(name, "alpha");
+    Ok(())
+}
+
+/// Verifies `starlark` parses and evaluates Starlark expressions cleanly on the hermetic toolchain.
+#[test]
+fn starlark_evaluator_arithmetic_expression_returns_expected_value() -> Result<()> {
+    // Arrange: parse a Starlark module and prepare an evaluation environment.
+    let ast = AstModule::parse("smoke.star", "20 + 22".to_owned(), &Dialect::Standard)
+        .map_err(|error| anyhow!("{error}"))?;
+    let globals = Globals::standard();
+
+    // Act: evaluate the module on a temporary Starlark heap.
+    let value = Module::with_temp_heap(|module| {
+        let mut evaluator = Evaluator::new(&module);
+        evaluator
+            .eval_module(ast, &globals)
+            .map(|result| result.unpack_i32())
+            .map_err(|error| anyhow!("{error}"))
+    })?;
+
+    // Assert: evaluator produces the computed integer.
+    assert_eq!(value, Some(42));
     Ok(())
 }
