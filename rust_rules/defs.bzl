@@ -182,6 +182,13 @@ def _buildscript_run_impl(ctx):
         spec_lines.append(_tsv_line("ALLOW_LINK_LIB", "false"))
     if not ctx.attrs.rustc_link_search:
         spec_lines.append(_tsv_line("ALLOW_LINK_SEARCH", "false"))
+    opt_level = read_root_config("rust", "opt_level", "") or "0"
+    debuginfo = read_root_config("rust", "debuginfo", "")
+    spec_lines.extend([
+        _tsv_line("OPT_LEVEL", opt_level),
+        _tsv_line("DEBUG", "true" if debuginfo and debuginfo not in ("0", "none") else "false"),
+        _tsv_line("PROFILE", "release" if opt_level != "0" else "debug"),
+    ])
     _append_cxx_spec(spec_lines, cxx_tc)
     for feature in ctx.attrs.features:
         spec_lines.append(_tsv_line("FEATURE", feature))
@@ -338,6 +345,14 @@ def _compile_rust(ctx, crate_type, extra_flags):
     opt_level = read_root_config("rust", "opt_level", "")
     if opt_level:
         spec_lines.extend([_tsv_line("FLAG", "-C"), _tsv_line("FLAG", "opt-level=" + opt_level)])
+    debuginfo = read_root_config("rust", "debuginfo", "")
+    if debuginfo:
+        spec_lines.extend([_tsv_line("FLAG", "-C"), _tsv_line("FLAG", "debuginfo=" + debuginfo)])
+    strip = read_root_config("rust", "strip", "")
+    if not strip and crate_type == "bin" and "--test" not in extra_flags:
+        strip = "symbols"
+    if strip and strip != "none" and is_linked:
+        spec_lines.extend([_tsv_line("FLAG", "-C"), _tsv_line("FLAG", "strip=" + strip)])
     if rust_tc.target and crate_type != "proc-macro":
         spec_lines.extend([_tsv_line("FLAG", "--target"), _tsv_line("FLAG", rust_tc.target)])
     if ctx.attrs.dlopen_enable:

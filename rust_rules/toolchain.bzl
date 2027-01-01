@@ -37,6 +37,9 @@ def _rust_toolchain_impl(ctx):
         sysroot_dir,
         "-O",
     ]
+    strip = read_root_config("rust", "strip", "")
+    if strip != "none":
+        compile_parts.extend(["-C", "strip=" + (strip or "symbols")])
     if ctx.attrs.linker:
         compile_parts.extend(["-C", "linker=" + ctx.attrs.linker])
     for flag in ctx.attrs.link_flags:

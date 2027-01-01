@@ -1382,3 +1382,75 @@ fn copy_search_dir_entries_framework_bundle_preserves_relative_symlink() {
         "fw-bytes"
     );
 }
+
+#[test]
+fn buildscript_absent_profile_scalars_defaults_to_unoptimized_debug_false() {
+    // Arrange: buildscript spec omitting OPT_LEVEL, DEBUG, and PROFILE.
+    let extra_spec = "";
+
+    // Act: run probe buildscript through rust_driver.
+    let captured_env = run_buildscript_profile_probe("profile_defaults", extra_spec);
+
+    // Assert: buildscript receives unoptimized debug=false defaults.
+    assert_eq!(captured_env, "OPT_LEVEL=0\nDEBUG=false\nPROFILE=debug\n");
+}
+
+#[test]
+fn buildscript_profile_scalars_propagates_opt_level_debug_and_profile() {
+    // Arrange: buildscript spec with explicit release optimization and debug flags.
+    let extra_spec = "OPT_LEVEL\t2\nDEBUG\ttrue\nPROFILE\trelease\n";
+
+    // Act: run probe buildscript through rust_driver.
+    let captured_env = run_buildscript_profile_probe("profile_explicit", extra_spec);
+
+    // Assert: buildscript receives the exact spec profile scalars.
+    assert_eq!(captured_env, "OPT_LEVEL=2\nDEBUG=true\nPROFILE=release\n");
+}
+
+fn run_buildscript_profile_probe(name: &str, extra_spec: &str) -> String {
+    let dir = TestDir::new(name);
+    let cfg_path = dir.path().join("rustc.cfg");
+    probe_cfg(dir.path(), &cfg_path, None);
+    let bs_src = dir.write(
+        "pkg/build.rs",
+        r#"use std::env;
+
+fn main() {
+    for key in ["OPT_LEVEL", "DEBUG", "PROFILE"] {
+        println!("cargo::rustc-env={key}={}", env::var(key).unwrap_or_default());
+    }
+}
+"#,
+    );
+    let bs_bin = dir.path().join("pkg/build-script-build");
+    compile_bin(dir.path(), "compile_profile_bs.spec", &bs_src, &bs_bin, &[]);
+    let flags_out = dir.path().join("meta/rustc_flags");
+    let env_out = dir.path().join("meta/rustc_env");
+    let link_out = dir.path().join("meta/link_flags");
+    let meta_out = dir.path().join("meta/metadata");
+    let spec = dir.write(
+        "run_profile_bs.spec",
+        &format!(
+            r#"SCRIPT	{script}
+OUT_DIR	out
+MANIFEST_DIR	pkg
+CFG_FILE	{cfg}
+{extra_spec}RUSTC_FLAGS_OUT	{flags}
+RUSTC_ENV_OUT	{env_file}
+LINK_FLAGS_OUT	{links}
+METADATA_OUT	{meta}
+"#,
+            script = bs_bin.display(),
+            cfg = cfg_path.display(),
+            flags = flags_out.display(),
+            env_file = env_out.display(),
+            links = link_out.display(),
+            meta = meta_out.display(),
+        ),
+    );
+    run_driver(
+        dir.path(),
+        &["buildscript", "--spec", spec.to_str().unwrap()],
+    );
+    fs::read_to_string(&env_out).unwrap()
+}

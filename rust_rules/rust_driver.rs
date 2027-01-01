@@ -392,7 +392,7 @@ fn configure_buildscript_cmd(
         .env("ZERO_AR_DATE", "1");
     for (key, default_val) in [
         ("OPT_LEVEL", "0"),
-        ("DEBUG", "true"),
+        ("DEBUG", "false"),
         ("PROFILE", "debug"),
         ("NUM_JOBS", "1"),
     ] {
