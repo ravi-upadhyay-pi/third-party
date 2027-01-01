@@ -616,16 +616,17 @@ def _artifact_name(crate_type, crate_name, metadata_hash, target):
     return "lib" + crate_name + "-" + metadata_hash + ".rlib"
 
 def _metadata_hash(label):
-    repo = getattr(label, "repo", "") or ""
-    return "__".join([
-        _encode_ident_part(repo),
-        _encode_ident_part(label.package),
-        _encode_ident_part(label.name),
-    ])
-
-def _encode_ident_part(text):
-    escaped = text.replace("_", "_u").replace("/", "_s").replace("-", "_d").replace(".", "_p").replace("+", "_a").replace("@", "_t")
-    return "s" + "".join([ch if ch.isalnum() or ch == "_" else "_x" for ch in escaped.elems()])
+    # Compact 16-hex deterministic FNV-1a 64-bit hash keeps rustc CGU filenames well under Windows MAX_PATH.
+    raw = (getattr(label, "repo", "") or "") + "//" + label.package + ":" + label.name
+    h = 0xcbf29ce484222325
+    mask = 0xffffffffffffffff
+    for cp in raw.codepoints():
+        h = ((h ^ cp) * 0x100000001b3) & mask
+    digits = "0123456789abcdef"
+    out = []
+    for shift in range(60, -1, -4):
+        out.append(digits[(h >> shift) & 15])
+    return "h" + "".join(out)
 
 def _tsv_line(key, value):
     return cmd_args(key, value, delimiter = "\t")

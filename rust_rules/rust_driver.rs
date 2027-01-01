@@ -94,6 +94,8 @@ fn run_compile(args: &[String]) -> Result<ExitCode, String> {
     let rustc = resolve_executable(spec.req("RUSTC")?, &exec_root)?;
     let out_dir = spec.opt("OUT_DIR").map(|raw| resolve_path(raw, &exec_root));
     let rewriter = PathRewriter::from_roots(out_dir.as_deref(), &exec_root)?;
+    #[cfg(windows)]
+    let win_staging = prepare_windows_out_staging(&mut spec, &exec_root, &rewriter)?;
     let mut cmd = Command::new(&rustc);
     cmd.current_dir(&exec_root)
         .stdin(Stdio::inherit())
@@ -111,7 +113,75 @@ fn run_compile(args: &[String]) -> Result<ExitCode, String> {
     let _response_file = apply_compile_args(&mut cmd, &compile_args)?;
     let status = retry_busy(|| cmd.status())
         .map_err(|err| format!("failed to spawn rustc '{}': {err}", rustc.display()))?;
+    #[cfg(windows)]
+    if status.success()
+        && let Some(staging) = win_staging
+    {
+        staging.commit()?;
+    }
     Ok(status_to_exit_code(status.code()))
+}
+
+#[cfg(windows)]
+struct WindowsOutStaging {
+    temp_dir: PathBuf,
+    staged_file: PathBuf,
+    final_file: PathBuf,
+}
+
+#[cfg(windows)]
+impl WindowsOutStaging {
+    fn commit(self) -> Result<(), String> {
+        if let Some(parent) = self.final_file.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|err| format!("failed to create '{}': {err}", parent.display()))?;
+        }
+        if fs::rename(&self.staged_file, &self.final_file).is_err() {
+            fs::copy(&self.staged_file, &self.final_file).map_err(|err| {
+                format!(
+                    "failed to copy '{}' to '{}': {err}",
+                    self.staged_file.display(),
+                    self.final_file.display()
+                )
+            })?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+impl Drop for WindowsOutStaging {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.temp_dir);
+    }
+}
+
+#[cfg(windows)]
+fn prepare_windows_out_staging(
+    spec: &mut Spec,
+    exec_root: &Path,
+    rewriter: &PathRewriter,
+) -> Result<Option<WindowsOutStaging>, String> {
+    let Some(raw_out) = spec.opt("OUT_FILE").map(str::to_string) else {
+        return Ok(None);
+    };
+    let final_file = resolve_path(&rewriter.expand(&raw_out)?, exec_root);
+    let Some(file_name) = final_file.file_name() else {
+        return Ok(None);
+    };
+    // Stage rustc -o in a short temp directory so MSVC link.exe CGU paths stay well under MAX_PATH.
+    let temp_dir = env::temp_dir().join(format!("wrc-{}", process_id()));
+    let _ = fs::remove_dir_all(&temp_dir);
+    fs::create_dir_all(&temp_dir)
+        .map_err(|err| format!("failed to create '{}': {err}", temp_dir.display()))?;
+    let staged_file = temp_dir.join(file_name);
+    spec.scalars
+        .insert("OUT_FILE".into(), path_str(&staged_file)?.to_string());
+    Ok(Some(WindowsOutStaging {
+        temp_dir,
+        staged_file,
+        final_file,
+    }))
 }
 
 fn apply_compile_args(
