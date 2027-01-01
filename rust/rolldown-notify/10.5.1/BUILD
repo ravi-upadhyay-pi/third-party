@@ -65,6 +65,9 @@ cargo.rust_library(
                 "//rust/objc2-core-services/0.3.2:objc2-core-services",
             ],
         ),
+        "windows-x86_64": dict(
+            deps = ["//rust/windows-sys/0.61.2:windows-sys"],
+        ),
     },
     visibility = ["PUBLIC"],
     deps = [

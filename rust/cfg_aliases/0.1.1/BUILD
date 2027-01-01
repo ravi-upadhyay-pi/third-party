@@ -34,5 +34,6 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PATCH": "1",
         "CARGO_PKG_VERSION_PRE": "",
     },
+    target_compatible_with = select({"@weld//os:windows": ["@weld//os:linux"], "DEFAULT": []}),
     visibility = ["PUBLIC"],
 )

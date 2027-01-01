@@ -34,9 +34,23 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PATCH": "4",
         "CARGO_PKG_VERSION_PRE": "",
     },
+    platform = {
+        "linux-arm64": dict(
+            deps = ["//rust/rustix/1.1.7:rustix"],
+        ),
+        "linux-x86_64": dict(
+            deps = ["//rust/rustix/1.1.7:rustix"],
+        ),
+        "macos-arm64": dict(
+            deps = ["//rust/rustix/1.1.7:rustix"],
+        ),
+        "macos-x86_64": dict(
+            deps = ["//rust/rustix/1.1.7:rustix"],
+        ),
+        "windows-x86_64": dict(
+            deps = ["//rust/windows-sys/0.59.0:windows-sys"],
+        ),
+    },
     visibility = ["PUBLIC"],
-    deps = [
-        "//rust/cfg-if/1.0.5:cfg-if",
-        "//rust/rustix/1.1.7:rustix",
-    ],
+    deps = ["//rust/cfg-if/1.0.5:cfg-if"],
 )

@@ -37,8 +37,21 @@ cargo.rust_library(
     features = [
         "serde",
         "serde_core",
-        "std",
     ],
+    platform = {
+        "linux-arm64": dict(
+            features = ["std"],
+        ),
+        "linux-x86_64": dict(
+            features = ["std"],
+        ),
+        "macos-arm64": dict(
+            features = ["std"],
+        ),
+        "macos-x86_64": dict(
+            features = ["std"],
+        ),
+    },
     visibility = ["PUBLIC"],
     deps = ["//rust/serde_core/1.0.230:serde_core"],
 )

@@ -43,6 +43,38 @@ cargo.rust_library(
         "with-dirs",
         "with-file-history",
     ],
+    platform = {
+        "linux-arm64": dict(
+            deps = [
+                "//rust/nix/0.28.0:nix",
+                "//rust/utf8parse/0.2.2:utf8parse",
+            ],
+        ),
+        "linux-x86_64": dict(
+            deps = [
+                "//rust/nix/0.28.0:nix",
+                "//rust/utf8parse/0.2.2:utf8parse",
+            ],
+        ),
+        "macos-arm64": dict(
+            deps = [
+                "//rust/nix/0.28.0:nix",
+                "//rust/utf8parse/0.2.2:utf8parse",
+            ],
+        ),
+        "macos-x86_64": dict(
+            deps = [
+                "//rust/nix/0.28.0:nix",
+                "//rust/utf8parse/0.2.2:utf8parse",
+            ],
+        ),
+        "windows-x86_64": dict(
+            deps = [
+                "//rust/clipboard-win/5.5.1:clipboard-win",
+                "//rust/windows-sys/0.52.0:windows-sys",
+            ],
+        ),
+    },
     visibility = ["PUBLIC"],
     deps = [
         "//rust/bitflags/2.13.3:bitflags",
@@ -52,10 +84,8 @@ cargo.rust_library(
         "//rust/libc/0.2.192:libc",
         "//rust/log/0.4.35:log",
         "//rust/memchr/2.8.4:memchr",
-        "//rust/nix/0.28.0:nix",
         "//rust/radix_trie/0.2.1:radix_trie",
         "//rust/unicode-segmentation/1.14.0:unicode-segmentation",
         "//rust/unicode-width/0.1.14:unicode-width",
-        "//rust/utf8parse/0.2.2:utf8parse",
     ],
 )

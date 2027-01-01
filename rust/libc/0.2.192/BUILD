@@ -38,9 +38,22 @@ cargo.rust_library(
     },
     features = [
         "default",
-        "extra_traits",
         "std",
     ],
+    platform = {
+        "linux-arm64": dict(
+            features = ["extra_traits"],
+        ),
+        "linux-x86_64": dict(
+            features = ["extra_traits"],
+        ),
+        "macos-arm64": dict(
+            features = ["extra_traits"],
+        ),
+        "macos-x86_64": dict(
+            features = ["extra_traits"],
+        ),
+    },
     rustc_flags = ["@$(location :build-script-run[rustc_flags])"],
     visibility = ["PUBLIC"],
 )
@@ -70,9 +83,22 @@ cargo.rust_binary(
     },
     features = [
         "default",
-        "extra_traits",
         "std",
     ],
+    platform = {
+        "linux-arm64": dict(
+            features = ["extra_traits"],
+        ),
+        "linux-x86_64": dict(
+            features = ["extra_traits"],
+        ),
+        "macos-arm64": dict(
+            features = ["extra_traits"],
+        ),
+        "macos-x86_64": dict(
+            features = ["extra_traits"],
+        ),
+    },
     visibility = [],
 )
 
@@ -94,9 +120,22 @@ buildscript_run(
     },
     features = [
         "default",
-        "extra_traits",
         "std",
     ],
+    platform = {
+        "linux-arm64": dict(
+            features = ["extra_traits"],
+        ),
+        "linux-x86_64": dict(
+            features = ["extra_traits"],
+        ),
+        "macos-arm64": dict(
+            features = ["extra_traits"],
+        ),
+        "macos-x86_64": dict(
+            features = ["extra_traits"],
+        ),
+    },
     rustc_link_lib = True,
     rustc_link_search = True,
     version = "0.2.192",

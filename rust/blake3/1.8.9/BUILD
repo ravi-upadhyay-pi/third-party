@@ -49,6 +49,9 @@ cargo.rust_library(
         "macos-x86_64": dict(
             deps = ["//rust/cpufeatures/0.3.2:cpufeatures"],
         ),
+        "windows-x86_64": dict(
+            deps = ["//rust/cpufeatures/0.3.2:cpufeatures"],
+        ),
     },
     rustc_flags = ["@$(location :build-script-run[rustc_flags])"],
     visibility = ["PUBLIC"],

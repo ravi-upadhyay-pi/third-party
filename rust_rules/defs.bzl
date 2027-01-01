@@ -51,6 +51,19 @@ RustRlibSet = transitive_set(args_projections = {"rlibs": _rlib_artifact_args})
 RustLinkFlagSet = transitive_set(args_projections = {"entries": _link_flag_args})
 
 _DEFAULT_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+_WINDOWS_DEFAULT_PATH = "C:\\Windows\\System32;C:\\Windows;C:\\Windows\\System32\\Wbem;C:\\Program Files\\Git\\cmd"
+_PLATFORM_CONSTRAINTS = {
+    "linux-x86_64": "@weld//platforms:linux_x86_64",
+    "linux-arm64": "@weld//platforms:linux_arm64",
+    "macos-x86_64": "@weld//platforms:macos_x86_64",
+    "macos-arm64": "@weld//platforms:macos_arm64",
+    "windows-x86_64": "@weld//platforms:windows_x86_64",
+}
+
+def _default_path(rust_tc):
+    if rust_tc.target and "windows" in rust_tc.target:
+        return _WINDOWS_DEFAULT_PATH
+    return _DEFAULT_PATH
 
 _COMMON_RUST_ATTRS = {
     "srcs": attrs.list(attrs.source(), default = []),
@@ -115,12 +128,13 @@ def rust_binary(**kwargs):
     _rust_binary(**_with_macro_deps(kwargs))
 
 def _rust_test_impl(ctx):
+    rust_tc = ctx.attrs._rust_toolchain[RustToolchainInfo]
     result = _compile_rust(ctx, crate_type = "bin", extra_flags = ["--test"])
     test_env = _expand_env(ctx, ctx.attrs.env)
     if "CARGO_MANIFEST_DIR" not in test_env:
         test_env["CARGO_MANIFEST_DIR"] = cmd_args(result.manifest_dir)
     if "PATH" not in test_env:
-        test_env["PATH"] = cmd_args(_DEFAULT_PATH)
+        test_env["PATH"] = cmd_args(_default_path(rust_tc))
     return [
         DefaultInfo(default_output = result.artifact),
         RunInfo(args = cmd_args(result.artifact)),
@@ -177,7 +191,7 @@ def _buildscript_run_impl(ctx):
             spec_lines.append(cmd_args("DEP_METADATA_FILE", dep_bs.links, dep_bs.metadata, dep_bs.out_dir, delimiter = "\t"))
             hidden.extend([dep_bs.metadata, dep_bs.out_dir])
     spec = ctx.actions.write("buildscript.spec", cmd_args(spec_lines, delimiter = "\n"))
-    run_env = _buildscript_run_env(ctx, cxx_tc)
+    run_env = _buildscript_run_env(ctx, cxx_tc, rust_tc)
     cmd = cmd_args(
         rust_tc.driver,
         "buildscript",
@@ -242,8 +256,43 @@ _buildscript_run = rule(
     },
 )
 
-def buildscript_run(**kwargs):
-    _buildscript_run(**_with_macro_deps(kwargs))
+def buildscript_run(platform = None, **kwargs):
+    normalized = dict(kwargs)
+    if platform:
+        merge_platform_attrs(normalized, platform)
+    _buildscript_run(**_with_macro_deps(normalized))
+
+def merge_platform_attrs(kwargs, platform):
+    """Merges platform-keyed attribute dictionaries into Weld select() expressions."""
+    for plat_name in platform:
+        if plat_name not in _PLATFORM_CONSTRAINTS:
+            fail("unknown cargo platform key '" + plat_name + "'")
+    keys = {}
+    for plat_attrs in platform.values():
+        for attr_name in plat_attrs:
+            keys[attr_name] = True
+    for attr_name in keys:
+        base = kwargs.get(attr_name)
+        sample_types = [type(attrs[attr_name]) for attrs in platform.values() if attr_name in attrs]
+        if type(base) == "dict" or "dict" in sample_types:
+            branches = {"DEFAULT": {}}
+            for plat_name, plat_attrs in platform.items():
+                if attr_name in plat_attrs:
+                    branches[_PLATFORM_CONSTRAINTS[plat_name]] = dict(plat_attrs[attr_name])
+            kwargs[attr_name] = (base + select(branches)) if base != None else select(branches)
+            continue
+        if type(base) == "list" or "list" in sample_types:
+            branches = {"DEFAULT": []}
+            for plat_name, plat_attrs in platform.items():
+                if attr_name in plat_attrs:
+                    branches[_PLATFORM_CONSTRAINTS[plat_name]] = list(plat_attrs[attr_name])
+            kwargs[attr_name] = (base + select(branches)) if base != None else select(branches)
+            continue
+        branches = {"DEFAULT": base}
+        for plat_name, plat_attrs in platform.items():
+            if attr_name in plat_attrs:
+                branches[_PLATFORM_CONSTRAINTS[plat_name]] = plat_attrs[attr_name]
+        kwargs[attr_name] = select(branches)
 
 def _compile_library(ctx, is_proc_macro):
     crate_type = "proc-macro" if is_proc_macro else "rlib"
@@ -314,7 +363,7 @@ def _compile_rust(ctx, crate_type, extra_flags):
     if "CARGO_CRATE_NAME" not in run_env:
         run_env["CARGO_CRATE_NAME"] = cmd_args(crate_name)
     if "PATH" not in run_env:
-        run_env["PATH"] = cmd_args(_DEFAULT_PATH)
+        run_env["PATH"] = cmd_args(_default_path(rust_tc))
     cmd = cmd_args(
         rust_tc.driver,
         "compile",
@@ -430,7 +479,7 @@ def _resolve_buildscript_manifest_dir(ctx, hidden):
         return bs_src.manifest_dir
     return ctx.label.package or "."
 
-def _buildscript_run_env(ctx, cxx_tc):
+def _buildscript_run_env(ctx, cxx_tc, rust_tc):
     run_env = {}
     if ctx.attrs.package_name:
         run_env["CARGO_PKG_NAME"] = cmd_args(ctx.attrs.package_name)
@@ -438,7 +487,7 @@ def _buildscript_run_env(ctx, cxx_tc):
         run_env["CARGO_PKG_VERSION"] = cmd_args(ctx.attrs.version)
     run_env.update(_expand_env(ctx, ctx.attrs.env))
     if "PATH" not in run_env:
-        run_env["PATH"] = cmd_args(_DEFAULT_PATH)
+        run_env["PATH"] = cmd_args(_default_path(rust_tc))
     if cxx_tc.cflags:
         base = " ".join(cxx_tc.cflags)
         run_env["CFLAGS"] = cmd_args(base, run_env["CFLAGS"], delimiter = " ") if "CFLAGS" in run_env else cmd_args(base)

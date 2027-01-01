@@ -27,7 +27,7 @@ RustToolchainInfo = provider(
 
 def _rust_toolchain_impl(ctx):
     sysroot_dir = ctx.attrs.sysroot[DefaultInfo].default_output
-    driver = ctx.actions.declare_output("rust_driver")
+    driver = ctx.actions.declare_output("rust_driver.exe" if (ctx.attrs.target and "windows" in ctx.attrs.target) else "rust_driver")
     cfg = ctx.actions.declare_output("rustc.cfg")
     compile_parts = [
         ctx.attrs.rustc,
@@ -57,7 +57,7 @@ def _rust_toolchain_impl(ctx):
     if ctx.attrs.target:
         probe_parts.extend(["--target", ctx.attrs.target])
     probe_cmd = cmd_args(probe_parts)
-    ctx.actions.run(probe_cmd, category = "rust_probe_cfg")
+    ctx.actions.run(probe_cmd, env = ctx.attrs.env, category = "rust_probe_cfg")
     return [
         DefaultInfo(
             default_output = driver,

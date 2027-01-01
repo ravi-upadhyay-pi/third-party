@@ -5,6 +5,7 @@ _SELECT_MAP = {
     "@weld//platforms:linux_arm64": "aarch64-unknown-linux-gnu",
     "@weld//platforms:macos_arm64": "aarch64-apple-darwin",
     "@weld//platforms:macos_x86_64": "x86_64-apple-darwin",
+    "@weld//platforms:windows_x86_64": "x86_64-pc-windows-msvc",
 }
 
 http_archive(
@@ -25,6 +26,10 @@ http_archive(
 
 rust_sysroot(
     name = "sysroot",
+    exe_suffix = select({
+        "@weld//os:windows": ".exe",
+        "DEFAULT": "",
+    }),
     rustc_dir = ":rustc_archive",
     std_dir = ":std_archive",
     visibility = ["PUBLIC"],

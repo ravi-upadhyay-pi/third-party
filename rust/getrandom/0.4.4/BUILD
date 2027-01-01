@@ -37,11 +37,24 @@ cargo.rust_library(
         "OUT_DIR": "$(location :build-script-run[out_dir])",
     },
     features = ["sys_rng"],
+    platform = {
+        "linux-arm64": dict(
+            deps = ["//rust/libc/0.2.192:libc"],
+        ),
+        "linux-x86_64": dict(
+            deps = ["//rust/libc/0.2.192:libc"],
+        ),
+        "macos-arm64": dict(
+            deps = ["//rust/libc/0.2.192:libc"],
+        ),
+        "macos-x86_64": dict(
+            deps = ["//rust/libc/0.2.192:libc"],
+        ),
+    },
     rustc_flags = ["@$(location :build-script-run[rustc_flags])"],
     visibility = ["PUBLIC"],
     deps = [
         "//rust/cfg-if/1.0.5:cfg-if",
-        "//rust/libc/0.2.192:libc",
         "//rust/rand_core/0.10.1:rand_core",
     ],
 )

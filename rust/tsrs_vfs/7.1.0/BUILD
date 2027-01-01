@@ -41,6 +41,9 @@ cargo.rust_library(
         "linux-x86_64": dict(
             deps = ["//rust/rustix/1.1.7:rustix"],
         ),
+        "windows-x86_64": dict(
+            deps = ["//rust/windows-sys/0.61.2:windows-sys"],
+        ),
     },
     visibility = ["PUBLIC"],
     deps = [

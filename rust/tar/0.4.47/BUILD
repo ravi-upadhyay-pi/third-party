@@ -34,9 +34,20 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PATCH": "47",
         "CARGO_PKG_VERSION_PRE": "",
     },
+    platform = {
+        "linux-arm64": dict(
+            deps = ["//rust/libc/0.2.192:libc"],
+        ),
+        "linux-x86_64": dict(
+            deps = ["//rust/libc/0.2.192:libc"],
+        ),
+        "macos-arm64": dict(
+            deps = ["//rust/libc/0.2.192:libc"],
+        ),
+        "macos-x86_64": dict(
+            deps = ["//rust/libc/0.2.192:libc"],
+        ),
+    },
     visibility = ["PUBLIC"],
-    deps = [
-        "//rust/filetime/0.2.30:filetime",
-        "//rust/libc/0.2.192:libc",
-    ],
+    deps = ["//rust/filetime/0.2.30:filetime"],
 )

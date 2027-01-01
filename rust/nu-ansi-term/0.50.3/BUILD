@@ -38,5 +38,12 @@ cargo.rust_library(
         "default",
         "std",
     ],
+    platform = {
+        "windows-x86_64": dict(
+            named_deps = {
+                "windows": "//rust/windows-sys/0.61.2:windows-sys",
+            },
+        ),
+    },
     visibility = ["PUBLIC"],
 )

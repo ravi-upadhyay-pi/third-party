@@ -36,12 +36,23 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PRE": "",
         "OUT_DIR": "$(location :build-script-run[out_dir])",
     },
+    platform = {
+        "linux-arm64": dict(
+            deps = ["//rust/libc/0.2.192:libc"],
+        ),
+        "linux-x86_64": dict(
+            deps = ["//rust/libc/0.2.192:libc"],
+        ),
+        "macos-arm64": dict(
+            deps = ["//rust/libc/0.2.192:libc"],
+        ),
+        "macos-x86_64": dict(
+            deps = ["//rust/libc/0.2.192:libc"],
+        ),
+    },
     rustc_flags = ["@$(location :build-script-run[rustc_flags])"],
     visibility = ["PUBLIC"],
-    deps = [
-        "//rust/cfg-if/1.0.5:cfg-if",
-        "//rust/libc/0.2.192:libc",
-    ],
+    deps = ["//rust/cfg-if/1.0.5:cfg-if"],
 )
 
 cargo.rust_binary(

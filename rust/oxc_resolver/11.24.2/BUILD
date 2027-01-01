@@ -39,6 +39,23 @@ cargo.rust_library(
         "pnp",
         "yarn_pnp",
     ],
+    platform = {
+        "linux-arm64": dict(
+            deps = ["//rust/rustix/1.1.7:rustix"],
+        ),
+        "linux-x86_64": dict(
+            deps = ["//rust/rustix/1.1.7:rustix"],
+        ),
+        "macos-arm64": dict(
+            deps = ["//rust/rustix/1.1.7:rustix"],
+        ),
+        "macos-x86_64": dict(
+            deps = ["//rust/rustix/1.1.7:rustix"],
+        ),
+        "windows-x86_64": dict(
+            deps = ["//rust/windows/0.62.2:windows"],
+        ),
+    },
     visibility = ["PUBLIC"],
     deps = [
         "//rust/compact_str/0.9.1:compact_str",
@@ -52,7 +69,6 @@ cargo.rust_library(
         "//rust/percent-encoding/2.3.2:percent-encoding",
         "//rust/pnp/0.12.12:pnp",
         "//rust/rustc-hash/2.1.5:rustc-hash",
-        "//rust/rustix/1.1.7:rustix",
         "//rust/self_cell/1.3.0:self_cell",
         "//rust/serde/1.0.230:serde",
         "//rust/serde_json/1.0.157:serde_json",

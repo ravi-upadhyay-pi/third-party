@@ -36,6 +36,32 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PRE": "",
         "OUT_DIR": "$(location :build-script-run[out_dir])",
     },
+    platform = {
+        "linux-arm64": dict(
+            deps = [
+                "//rust/libc/0.2.192:libc",
+                "//rust/rustix/1.1.7:rustix",
+            ],
+        ),
+        "linux-x86_64": dict(
+            deps = [
+                "//rust/libc/0.2.192:libc",
+                "//rust/rustix/1.1.7:rustix",
+            ],
+        ),
+        "macos-arm64": dict(
+            deps = [
+                "//rust/libc/0.2.192:libc",
+                "//rust/rustix/1.1.7:rustix",
+            ],
+        ),
+        "macos-x86_64": dict(
+            deps = [
+                "//rust/libc/0.2.192:libc",
+                "//rust/rustix/1.1.7:rustix",
+            ],
+        ),
+    },
     rustc_flags = ["@$(location :build-script-run[rustc_flags])"],
     visibility = ["PUBLIC"],
     deps = [
@@ -43,12 +69,10 @@ cargo.rust_library(
         "//rust/hashbrown/0.17.2:hashbrown",
         "//rust/icu_normalizer/2.3.0:icu_normalizer",
         "//rust/indexmap/2.15.0:indexmap",
-        "//rust/libc/0.2.192:libc",
         "//rust/memchr/2.8.4:memchr",
         "//rust/num-bigint/0.5.1:num-bigint",
         "//rust/num-traits/0.2.19:num-traits",
         "//rust/rustc-hash/2.1.5:rustc-hash",
-        "//rust/rustix/1.1.7:rustix",
         "//rust/simdutf8/0.1.5:simdutf8",
         "//rust/unicode-id-start/1.1.2:unicode-id-start",
     ],

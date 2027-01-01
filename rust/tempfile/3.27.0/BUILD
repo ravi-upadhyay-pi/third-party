@@ -38,11 +38,27 @@ cargo.rust_library(
         "default",
         "getrandom",
     ],
+    platform = {
+        "linux-arm64": dict(
+            deps = ["//rust/rustix/1.1.7:rustix"],
+        ),
+        "linux-x86_64": dict(
+            deps = ["//rust/rustix/1.1.7:rustix"],
+        ),
+        "macos-arm64": dict(
+            deps = ["//rust/rustix/1.1.7:rustix"],
+        ),
+        "macos-x86_64": dict(
+            deps = ["//rust/rustix/1.1.7:rustix"],
+        ),
+        "windows-x86_64": dict(
+            deps = ["//rust/windows-sys/0.61.2:windows-sys"],
+        ),
+    },
     visibility = ["PUBLIC"],
     deps = [
         "//rust/fastrand/2.5.0:fastrand",
         "//rust/getrandom/0.4.4:getrandom",
         "//rust/once_cell/1.21.4:once_cell",
-        "//rust/rustix/1.1.7:rustix",
     ],
 )

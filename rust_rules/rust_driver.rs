@@ -8,6 +8,9 @@ use std::io::ErrorKind;
 use std::mem;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
+#[cfg(unix)]
+use std::os::unix::fs::symlink as unix_symlink;
+use std::path::Component;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
@@ -21,7 +24,8 @@ use std::time::UNIX_EPOCH;
 
 const OUT_DIR_PLACEHOLDER: &str = "${WELD_OUT_DIR}";
 const EXEC_ROOT_PLACEHOLDER: &str = "${WELD_EXEC_ROOT}";
-const MAX_DIRECT_ARG_BYTES: usize = 64 * 1024;
+const MAX_DIRECT_ARG_BYTES: usize = 8 * 1024;
+const LINK_SEARCH_KINDS: &[&str] = &["dependency=", "crate=", "native=", "framework=", "all="];
 const COMPILE_SCALARS: &str = "RUSTC SYSROOT OUT_DIR OUT_FILE MANIFEST_DIR METADATA LINKER";
 const COMPILE_LISTS: &str =
     "FLAG LINK_FLAG ENV BUILD_ENV_FILE BUILD_FLAGS_FILE BUILD_LINK_ARGS_FILE DEP_RLIB_FILE";
@@ -340,6 +344,7 @@ fn run_buildscript(args: &[String]) -> Result<ExitCode, String> {
     for line in stdout.lines() {
         process_directive(line, allow_link_lib, allow_link_search, &mut parsed)?;
     }
+    relocate_manifest_link_search(&mut parsed, &manifest_dir, &out_dir)?;
     let rewriter = PathRewriter::from_roots(Some(&out_dir), &exec_root)?;
     for (key, required, lines) in [
         ("RUSTC_FLAGS_OUT", true, &parsed.rustc_flags),
@@ -373,6 +378,7 @@ fn configure_buildscript_cmd(
         .opt("HOST")
         .or(cfg_host.as_deref())
         .ok_or_else(|| "missing HOST in spec and cfg file".to_string())?;
+    let target = spec.opt("TARGET").unwrap_or(host);
     let mut cmd = Command::new(script);
     cmd.current_dir(manifest_dir)
         .stdin(Stdio::null())
@@ -382,7 +388,7 @@ fn configure_buildscript_cmd(
         .env("CARGO_MANIFEST_DIR", manifest_dir)
         .env("CARGO_MANIFEST_PATH", manifest_dir.join("Cargo.toml"))
         .env("HOST", host)
-        .env("TARGET", spec.opt("TARGET").unwrap_or(host))
+        .env("TARGET", target)
         .env("ZERO_AR_DATE", "1");
     for (key, default_val) in [
         ("OPT_LEVEL", "0"),
@@ -441,7 +447,7 @@ fn configure_buildscript_cmd(
             &flag,
         );
     }
-    let prefix_maps = build_prefix_map_flags(exec_root, out_dir)?;
+    let prefix_maps = build_prefix_map_flags(exec_root, out_dir, target)?;
     if !prefix_maps.is_empty() {
         append_env_joined(&mut cmd, &spec_env, "CFLAGS", " ", &prefix_maps);
         append_env_joined(&mut cmd, &spec_env, "CXXFLAGS", " ", &prefix_maps);
@@ -493,10 +499,10 @@ impl Spec {
 }
 
 #[derive(Default)]
-struct ParsedDirectives {
-    rustc_flags: Vec<String>,
+pub(crate) struct ParsedDirectives {
+    pub(crate) rustc_flags: Vec<String>,
     rustc_env: Vec<String>,
-    link_flags: Vec<String>,
+    pub(crate) link_flags: Vec<String>,
     link_args: Vec<String>,
     metadata: Vec<String>,
 }
@@ -556,9 +562,9 @@ fn collect_root_needles(root: &Path) -> Result<Vec<String>, String> {
         .flatten()
     {
         if let Ok(raw) = path_str(&candidate) {
-            let norm = trim_root(raw);
-            if !norm.is_empty() && norm != "/" && !needles.contains(&norm) {
-                needles.push(norm);
+            push_unique_needle(&mut needles, raw);
+            if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+                push_unique_needle(&mut needles, stripped);
             }
         }
     }
@@ -566,10 +572,29 @@ fn collect_root_needles(root: &Path) -> Result<Vec<String>, String> {
     Ok(needles)
 }
 
+fn push_unique_needle(needles: &mut Vec<String>, raw: &str) {
+    let norm = trim_root(raw);
+    if norm.is_empty() || norm == "/" || norm == "\\" {
+        return;
+    }
+    if !needles.contains(&norm) {
+        needles.push(norm.clone());
+    }
+    #[cfg(windows)]
+    if norm.contains('\\') {
+        let forward = norm.replace('\\', "/");
+        if !needles.contains(&forward) {
+            needles.push(forward);
+        }
+    }
+}
+
 fn trim_root(raw: &str) -> String {
-    let trimmed = raw.trim_end_matches('/');
+    let trimmed = raw.trim_end_matches(['/', '\\']);
     if trimmed.is_empty() && raw.starts_with('/') {
         "/".into()
+    } else if trimmed.is_empty() && raw.starts_with('\\') {
+        "\\".into()
     } else {
         trimmed.into()
     }
@@ -710,7 +735,23 @@ fn process_rustc_flags(
     allow_link_search: bool,
     out: &mut ParsedDirectives,
 ) -> Result<(), String> {
-    let mut iter = split_shell_words(value)?.into_iter();
+    process_rustc_flags_with_escapes(
+        value,
+        allow_link_lib,
+        allow_link_search,
+        !cfg!(windows),
+        out,
+    )
+}
+
+pub(crate) fn process_rustc_flags_with_escapes(
+    value: &str,
+    allow_link_lib: bool,
+    allow_link_search: bool,
+    posix_escapes: bool,
+    out: &mut ParsedDirectives,
+) -> Result<(), String> {
+    let mut iter = split_shell_words(value, posix_escapes)?.into_iter();
     while let Some(token) = iter.next() {
         if let Some(lib) = take_short_flag(&token, "-l", &mut iter)? {
             if allow_link_lib {
@@ -728,14 +769,226 @@ fn process_rustc_flags(
 }
 
 fn push_link_search(raw: &str, out: &mut ParsedDirectives) {
-    const KINDS: &[&str] = &["dependency=", "crate=", "native=", "framework=", "all="];
-    let normalized = if KINDS.iter().any(|prefix| raw.starts_with(prefix)) {
+    let normalized = if LINK_SEARCH_KINDS
+        .iter()
+        .any(|prefix| raw.starts_with(prefix))
+    {
         raw.to_string()
     } else {
         format!("native={raw}")
     };
     out.rustc_flags.extend(["-L".into(), normalized.clone()]);
     out.link_flags.extend(["-L".into(), normalized]);
+}
+
+fn split_link_search_kind(value: &str) -> (&str, &str) {
+    for kind in LINK_SEARCH_KINDS {
+        if let Some(dir) = value.strip_prefix(kind) {
+            return (kind, dir);
+        }
+    }
+    ("", value)
+}
+
+fn relocate_manifest_link_search(
+    parsed: &mut ParsedDirectives,
+    manifest_dir: &Path,
+    out_dir: &Path,
+) -> Result<(), String> {
+    let manifest_canon = fs::canonicalize(manifest_dir)
+        .map_err(|err| format!("failed to canonicalize '{}': {err}", manifest_dir.display()))?;
+    let out_canon = fs::canonicalize(out_dir)
+        .map_err(|err| format!("failed to canonicalize '{}': {err}", out_dir.display()))?;
+    let mut relocated = BTreeMap::new();
+    relocate_flag_list(
+        &mut parsed.rustc_flags,
+        manifest_dir,
+        &manifest_canon,
+        out_dir,
+        &out_canon,
+        &mut relocated,
+    )?;
+    relocate_flag_list(
+        &mut parsed.link_flags,
+        manifest_dir,
+        &manifest_canon,
+        out_dir,
+        &out_canon,
+        &mut relocated,
+    )
+}
+
+fn relocate_flag_list(
+    flags: &mut [String],
+    manifest_dir: &Path,
+    manifest_canon: &Path,
+    out_dir: &Path,
+    out_canon: &Path,
+    relocated: &mut BTreeMap<PathBuf, PathBuf>,
+) -> Result<(), String> {
+    let mut index = 0;
+    while index + 1 < flags.len() {
+        if flags[index] == "-L" {
+            let (kind, raw_dir) = split_link_search_kind(&flags[index + 1]);
+            if let Some(dest) = maybe_relocate_search_dir(
+                raw_dir,
+                manifest_dir,
+                manifest_canon,
+                out_dir,
+                out_canon,
+                relocated,
+            )? {
+                flags[index + 1] = format!("{kind}{}", path_str(&dest)?);
+            }
+            index += 2;
+            continue;
+        }
+        index += 1;
+    }
+    Ok(())
+}
+
+pub(crate) fn maybe_relocate_search_dir(
+    raw_dir: &str,
+    manifest_dir: &Path,
+    manifest_canon: &Path,
+    out_dir: &Path,
+    out_canon: &Path,
+    relocated: &mut BTreeMap<PathBuf, PathBuf>,
+) -> Result<Option<PathBuf>, String> {
+    let candidate = resolve_path(raw_dir, manifest_dir);
+    if !candidate.is_dir() {
+        return Ok(None);
+    }
+    let candidate_canon = fs::canonicalize(&candidate)
+        .map_err(|err| format!("failed to canonicalize '{}': {err}", candidate.display()))?;
+    let in_manifest = candidate_canon.starts_with(manifest_canon)
+        || normalize_lexical(&candidate).starts_with(normalize_lexical(manifest_dir));
+    if !in_manifest || candidate_canon.starts_with(out_canon) {
+        return Ok(None);
+    }
+    if let Some(existing) = relocated.get(&candidate_canon) {
+        return Ok(Some(existing.clone()));
+    }
+    let dest = out_dir
+        .join("_weld_link_search")
+        .join(relocated.len().to_string());
+    copy_search_dir_entries(&candidate, &dest, out_canon)?;
+    relocated.insert(candidate_canon, dest.clone());
+    Ok(Some(dest))
+}
+
+pub(crate) fn copy_search_dir_entries(
+    src: &Path,
+    dest: &Path,
+    out_canon: &Path,
+) -> Result<(), String> {
+    fs::create_dir_all(dest)
+        .map_err(|err| format!("failed to create '{}': {err}", dest.display()))?;
+    let entries =
+        fs::read_dir(src).map_err(|err| format!("failed to read '{}': {err}", src.display()))?;
+    for entry in entries {
+        let entry =
+            entry.map_err(|err| format!("failed to read entry in '{}': {err}", src.display()))?;
+        let entry_path = entry.path();
+        let meta = fs::metadata(&entry_path)
+            .map_err(|err| format!("failed to stat '{}': {err}", entry_path.display()))?;
+        let dest_entry = dest.join(entry.file_name());
+        if meta.is_file() {
+            copy_file(&entry_path, &dest_entry)?;
+        } else if meta.is_dir() && is_framework_bundle(&entry_path) {
+            copy_dir_recursive(&entry_path, &dest_entry, out_canon)?;
+        }
+    }
+    Ok(())
+}
+
+fn copy_dir_recursive(src: &Path, dest: &Path, out_canon: &Path) -> Result<(), String> {
+    let src_canon = fs::canonicalize(src)
+        .map_err(|err| format!("failed to canonicalize '{}': {err}", src.display()))?;
+    if src_canon.starts_with(out_canon) {
+        return Ok(());
+    }
+    fs::create_dir_all(dest)
+        .map_err(|err| format!("failed to create '{}': {err}", dest.display()))?;
+    let entries =
+        fs::read_dir(src).map_err(|err| format!("failed to read '{}': {err}", src.display()))?;
+    for entry in entries {
+        let entry =
+            entry.map_err(|err| format!("failed to read entry in '{}': {err}", src.display()))?;
+        let entry_path = entry.path();
+        let dest_entry = dest.join(entry.file_name());
+        let link_meta = fs::symlink_metadata(&entry_path)
+            .map_err(|err| format!("failed to stat '{}': {err}", entry_path.display()))?;
+        if link_meta.file_type().is_symlink() {
+            copy_symlink_entry(&entry_path, &dest_entry, out_canon)?;
+        } else if link_meta.is_dir() {
+            copy_dir_recursive(&entry_path, &dest_entry, out_canon)?;
+        } else if link_meta.is_file() {
+            copy_file(&entry_path, &dest_entry)?;
+        }
+    }
+    Ok(())
+}
+
+fn copy_symlink_entry(src: &Path, dest: &Path, out_canon: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        let target = fs::read_link(src)
+            .map_err(|err| format!("failed to read link '{}': {err}", src.display()))?;
+        if target.is_relative() {
+            return unix_symlink(&target, dest).map_err(|err| {
+                format!(
+                    "failed to create symlink '{}' -> '{}': {err}",
+                    dest.display(),
+                    target.display()
+                )
+            });
+        }
+    }
+    let meta =
+        fs::metadata(src).map_err(|err| format!("failed to stat '{}': {err}", src.display()))?;
+    if meta.is_file() {
+        return copy_file(src, dest);
+    }
+    if meta.is_dir() {
+        return copy_dir_recursive(src, dest, out_canon);
+    }
+    Ok(())
+}
+
+fn copy_file(src: &Path, dest: &Path) -> Result<(), String> {
+    fs::copy(src, dest).map(|_| ()).map_err(|err| {
+        format!(
+            "failed to copy '{}' to '{}': {err}",
+            src.display(),
+            dest.display()
+        )
+    })
+}
+
+fn is_framework_bundle(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("framework"))
+}
+
+fn normalize_lexical(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => match normalized.components().next_back() {
+                Some(Component::Normal(_)) => {
+                    normalized.pop();
+                }
+                Some(Component::RootDir) => {}
+                _ => normalized.push(component),
+            },
+            other => normalized.push(other),
+        }
+    }
+    normalized
 }
 
 fn take_short_flag(
@@ -755,7 +1008,7 @@ fn take_short_flag(
         .map(str::to_string))
 }
 
-fn split_shell_words(input: &str) -> Result<Vec<String>, String> {
+fn split_shell_words(input: &str, posix_escapes: bool) -> Result<Vec<String>, String> {
     let mut words = Vec::new();
     let mut current = String::new();
     let mut quote: Option<char> = None;
@@ -764,7 +1017,7 @@ fn split_shell_words(input: &str) -> Result<Vec<String>, String> {
     while let Some(ch) = chars.next() {
         match quote {
             Some(q) if ch == q => quote = None,
-            Some('"') if ch == '\\' => {
+            Some('"') if posix_escapes && ch == '\\' => {
                 let next = chars.next().ok_or("unterminated escape")?;
                 if !matches!(next, '"' | '\\' | '$' | '`' | '\n') {
                     current.push('\\');
@@ -776,7 +1029,7 @@ fn split_shell_words(input: &str) -> Result<Vec<String>, String> {
                 quote = Some(ch);
                 in_word = true;
             }
-            None if ch == '\\' => {
+            None if posix_escapes && ch == '\\' => {
                 current.push(chars.next().ok_or("unterminated escape")?);
                 in_word = true;
             }
@@ -861,7 +1114,14 @@ fn append_env_joined(
     );
 }
 
-fn build_prefix_map_flags(exec_root: &Path, out_dir: &Path) -> Result<String, String> {
+fn build_prefix_map_flags(
+    exec_root: &Path,
+    out_dir: &Path,
+    target: &str,
+) -> Result<String, String> {
+    if target.contains("msvc") {
+        return Ok(String::new());
+    }
     let mut parts = Vec::new();
     let exec_str = path_str(exec_root)?;
     if !exec_str.chars().any(char::is_whitespace) {
@@ -905,14 +1165,14 @@ fn read_flags_file(path: &Path, rewriter: &PathRewriter) -> Result<Vec<String>, 
         .collect()
 }
 
-fn replace_bounded(text: &str, needle: &str, replacement: &str) -> String {
+pub(crate) fn replace_bounded(text: &str, needle: &str, replacement: &str) -> String {
     if needle.is_empty() {
         return text.into();
     }
     let is_boundary = |ch: char| {
         matches!(
             ch,
-            '/' | ':' | ',' | '=' | '"' | '\'' | '(' | ')' | ' ' | '\t'
+            '/' | '\\' | ';' | ':' | ',' | '=' | '"' | '\'' | '(' | ')' | ' ' | '\t'
         )
     };
     let mut result = String::with_capacity(text.len());
@@ -1018,15 +1278,32 @@ fn resolve_executable(raw: &str, exec_root: &Path) -> Result<PathBuf, String> {
     if path.is_absolute() {
         return Ok(path.to_path_buf());
     }
-    if raw.contains('/') {
+    if raw.contains('/') || raw.contains('\\') {
         return Ok(exec_root.join(path));
     }
     let path_var =
         env::var_os("PATH").ok_or_else(|| format!("cannot resolve '{raw}' without PATH"))?;
-    env::split_paths(&path_var)
-        .map(|dir| dir.join(raw))
-        .find(|candidate| is_executable_file(candidate))
-        .ok_or_else(|| format!("executable '{raw}' not found in PATH"))
+    let candidates = executable_candidates(raw);
+    for dir in env::split_paths(&path_var) {
+        for name in &candidates {
+            let candidate = dir.join(name);
+            if is_executable_file(&candidate) {
+                return Ok(candidate);
+            }
+        }
+    }
+    Err(format!("executable '{raw}' not found in PATH"))
+}
+
+fn executable_candidates(raw: &str) -> Vec<String> {
+    #[cfg(windows)]
+    if Path::new(raw).extension().is_none() {
+        return [".exe", ".cmd", ".bat", ""]
+            .into_iter()
+            .map(|ext| format!("{raw}{ext}"))
+            .collect();
+    }
+    vec![raw.to_string()]
 }
 
 fn is_executable_file(path: &Path) -> bool {

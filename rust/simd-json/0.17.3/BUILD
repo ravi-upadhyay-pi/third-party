@@ -42,6 +42,9 @@ cargo.rust_library(
         "macos-x86_64": dict(
             deps = ["//rust/ref-cast/1.0.27:ref-cast"],
         ),
+        "windows-x86_64": dict(
+            deps = ["//rust/ref-cast/1.0.27:ref-cast"],
+        ),
     },
     visibility = ["PUBLIC"],
     deps = [

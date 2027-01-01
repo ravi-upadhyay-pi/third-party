@@ -39,6 +39,11 @@ cargo.rust_library(
         "default",
         "wincon",
     ],
+    platform = {
+        "windows-x86_64": dict(
+            deps = ["//rust/anstyle-wincon/3.0.12:anstyle-wincon"],
+        ),
+    },
     visibility = ["PUBLIC"],
     deps = [
         "//rust/anstyle/1.0.15:anstyle",

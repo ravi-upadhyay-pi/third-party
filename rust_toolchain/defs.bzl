@@ -36,6 +36,14 @@ RUST_RELEASES = {
         "std_sha256": "7ba6198488cbb87776cabcb0b711f885a2f3e7fa8ec33b121c48f52c880a01f3",
         "std_size_bytes": 30928796,
     },
+    "x86_64-pc-windows-msvc": {
+        "rustc_url": "https://static.rust-lang.org/dist/2026-12-24/rustc-1.101.0-x86_64-pc-windows-msvc.tar.gz",
+        "rustc_sha256": "9531527060ef4ac0af7a7e72555f82b697be75ccb0930876adf3bdbfcd5745aa",
+        "rustc_size_bytes": 138142437,
+        "std_url": "https://static.rust-lang.org/dist/2026-12-24/rust-std-1.101.0-x86_64-pc-windows-msvc.tar.gz",
+        "std_sha256": "97234df794d95805810132e678eedc5e4f27648ba0730f27a5da8c301171f2f0",
+        "std_size_bytes": 37789848,
+    },
 }
 
 def _rust_sysroot_impl(ctx):
@@ -44,8 +52,8 @@ def _rust_sysroot_impl(ctx):
         ctx.attrs.rustc_dir[DefaultInfo].default_output,
         ctx.attrs.std_dir[DefaultInfo].default_output,
     ])
-    rustc = merged.project("bin/rustc")
-    rustdoc = merged.project("bin/rustdoc")
+    rustc = merged.project("bin/rustc" + ctx.attrs.exe_suffix)
+    rustdoc = merged.project("bin/rustdoc" + ctx.attrs.exe_suffix)
     return [
         DefaultInfo(
             default_output = merged,
@@ -63,5 +71,6 @@ rust_sysroot = rule(
     attrs = {
         "rustc_dir": attrs.dep(providers = [DefaultInfo]),
         "std_dir": attrs.dep(providers = [DefaultInfo]),
+        "exe_suffix": attrs.string(default = ""),
     },
 )

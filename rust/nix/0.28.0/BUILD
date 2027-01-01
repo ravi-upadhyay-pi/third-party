@@ -45,6 +45,7 @@ cargo.rust_library(
         "term",
     ],
     rustc_flags = ["@$(location :build-script-run[rustc_flags])"],
+    target_compatible_with = select({"@weld//os:windows": ["@weld//os:linux"], "DEFAULT": []}),
     visibility = ["PUBLIC"],
     deps = [
         "//rust/bitflags/2.13.3:bitflags",
@@ -84,6 +85,7 @@ cargo.rust_binary(
         "signal",
         "term",
     ],
+    target_compatible_with = select({"@weld//os:windows": ["@weld//os:linux"], "DEFAULT": []}),
     visibility = [],
     deps = ["//rust/cfg_aliases/0.1.1:cfg_aliases"],
 )
@@ -115,5 +117,6 @@ buildscript_run(
     rustc_link_lib = True,
     rustc_link_search = True,
     version = "0.28.0",
+    target_compatible_with = select({"@weld//os:windows": ["@weld//os:linux"], "DEFAULT": []}),
     visibility = [],
 )

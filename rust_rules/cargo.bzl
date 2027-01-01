@@ -1,13 +1,6 @@
 """Cargo-oriented wrapper macros translating platform dicts and buildscript macros for Weld."""
 
-load(":defs.bzl", "rust_binary", "rust_library")
-
-_PLATFORM_CONSTRAINTS = {
-    "linux-x86_64": "@weld//platforms:linux_x86_64",
-    "linux-arm64": "@weld//platforms:linux_arm64",
-    "macos-x86_64": "@weld//platforms:macos_x86_64",
-    "macos-arm64": "@weld//platforms:macos_arm64",
-}
+load(":defs.bzl", "merge_platform_attrs", "rust_binary", "rust_library")
 
 def _cargo_rust_library(platform = None, **kwargs):
     normalized = _normalize_cargo_kwargs(kwargs, platform)
@@ -31,12 +24,10 @@ def _normalize_cargo_kwargs(kwargs, platform):
     if platform:
         normalized_platform = {}
         for plat_name, plat_attrs in platform.items():
-            if plat_name not in _PLATFORM_CONSTRAINTS:
-                fail("unknown cargo platform key '" + plat_name + "'")
             plat_copy = dict(plat_attrs)
             _extract_cargo_macros(plat_copy)
             normalized_platform[plat_name] = plat_copy
-        _merge_platform_attrs(result, normalized_platform)
+        merge_platform_attrs(result, normalized_platform)
     return result
 
 def _extract_cargo_macros(kwargs):
@@ -84,34 +75,6 @@ def _require_same_target(existing, candidate):
     if existing != None and existing != candidate:
         fail("conflicting buildscript targets: '" + existing + "' vs '" + candidate + "'")
     return candidate
-
-def _merge_platform_attrs(kwargs, platform):
-    keys = {}
-    for plat_attrs in platform.values():
-        for attr_name in plat_attrs:
-            keys[attr_name] = True
-    for attr_name in keys:
-        base = kwargs.get(attr_name)
-        sample_types = [type(attrs[attr_name]) for attrs in platform.values() if attr_name in attrs]
-        if type(base) == "dict" or "dict" in sample_types:
-            branches = {"DEFAULT": {}}
-            for plat_name, plat_attrs in platform.items():
-                if attr_name in plat_attrs:
-                    branches[_PLATFORM_CONSTRAINTS[plat_name]] = dict(plat_attrs[attr_name])
-            kwargs[attr_name] = (base + select(branches)) if base != None else select(branches)
-            continue
-        if type(base) == "list" or "list" in sample_types:
-            branches = {"DEFAULT": []}
-            for plat_name, plat_attrs in platform.items():
-                if attr_name in plat_attrs:
-                    branches[_PLATFORM_CONSTRAINTS[plat_name]] = list(plat_attrs[attr_name])
-            kwargs[attr_name] = (base + select(branches)) if base != None else select(branches)
-            continue
-        branches = {"DEFAULT": base}
-        for plat_name, plat_attrs in platform.items():
-            if attr_name in plat_attrs:
-                branches[_PLATFORM_CONSTRAINTS[plat_name]] = plat_attrs[attr_name]
-        kwargs[attr_name] = select(branches)
 
 cargo = struct(
     rust_library = _cargo_rust_library,

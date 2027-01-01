@@ -34,5 +34,10 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PATCH": "12",
         "CARGO_PKG_VERSION_PRE": "",
     },
+    platform = {
+        "windows-x86_64": dict(
+            deps = ["//rust/windows-sys/0.61.2:windows-sys"],
+        ),
+    },
     visibility = ["PUBLIC"],
 )

@@ -1,5 +1,14 @@
+#[allow(dead_code)]
+mod rust_driver;
+
+#[cfg(unix)]
+use std::collections::BTreeMap;
 use std::env;
+use std::env::consts::EXE_SUFFIX;
 use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::symlink as unix_symlink;
+use std::path::MAIN_SEPARATOR;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
@@ -66,7 +75,7 @@ fn driver_binary() -> &'static Path {
             }
             let out_dir = env::temp_dir().join(format!("weld_rust_driver_bin_{}", process_id()));
             fs::create_dir_all(&out_dir).expect("create driver bin dir");
-            let driver_out = out_dir.join("rust_driver");
+            let driver_out = out_dir.join(format!("rust_driver{EXE_SUFFIX}"));
             let beside_test = Path::new(file!())
                 .parent()
                 .unwrap_or(Path::new("."))
@@ -106,15 +115,16 @@ fn rustc_sysroot() -> String {
 }
 
 fn rustc_path() -> String {
+    let rustc_name = format!("rustc{EXE_SUFFIX}");
     if let Some(sysroot) = resolve_env_path("WELD_RUSTC_SYSROOT") {
-        let candidate = sysroot.join("bin").join("rustc");
+        let candidate = sysroot.join("bin").join(&rustc_name);
         if candidate.is_file() {
             return candidate.to_string_lossy().into_owned();
         }
     }
     let path_var = env::var_os("PATH").expect("PATH must be set");
     env::split_paths(&path_var)
-        .map(|dir| dir.join("rustc"))
+        .map(|dir| dir.join(&rustc_name))
         .find(|candidate| candidate.is_file())
         .expect("rustc not found in PATH")
         .to_string_lossy()
@@ -997,7 +1007,7 @@ fn main() {
 
 #[test]
 fn compile_large_arg_list_spills_to_response_file_and_cleans_up() {
-    // Arrange: binary compiled with > 64 KiB of rustc flags and a dedicated TMPDIR.
+    // Arrange: binary compiled with > 8 KiB of rustc flags and a dedicated TMPDIR.
     let dir = TestDir::new("rsp_spill");
     let rsp_dir = dir.path().join("tmp_rsp");
     fs::create_dir_all(&rsp_dir).expect("create rsp temp dir");
@@ -1031,6 +1041,8 @@ fn compile_large_arg_list_spills_to_response_file_and_cleans_up() {
     let compile = Command::new(driver_binary())
         .current_dir(dir.path())
         .env("TMPDIR", &rsp_dir)
+        .env("TEMP", &rsp_dir)
+        .env("TMP", &rsp_dir)
         .args([
             "compile",
             "--spec",
@@ -1055,4 +1067,318 @@ fn compile_large_arg_list_spills_to_response_file_and_cleans_up() {
     );
     assert_eq!(String::from_utf8(run.stdout).unwrap().trim(), "rsp-ok");
     assert_eq!(fs::read_dir(&rsp_dir).unwrap().count(), 0);
+}
+
+#[test]
+fn replace_bounded_windows_separators_rewrites_only_bounded_matches() {
+    // Arrange: Windows path with backslash, semicolon, and unbounded sibling/prefix occurrences.
+    let needle = r"C:\work\out";
+    let input = r"LIB=C:\work\out\lib;C:\work\out2\lib;C:\work\out;xC:\work\out";
+
+    // Act: rewrite exact bounded occurrences.
+    let actual = rust_driver::replace_bounded(input, needle, "${WELD_OUT_DIR}");
+
+    // Assert: backslash and semicolon boundaries match while sibling/prefix text stays intact.
+    assert_eq!(
+        actual,
+        r"LIB=${WELD_OUT_DIR}\lib;C:\work\out2\lib;${WELD_OUT_DIR};xC:\work\out"
+    );
+}
+
+#[test]
+fn buildscript_manifest_link_search_relocates_into_out_dir() {
+    // Arrange: build script emitting native and framework search dirs inside CARGO_MANIFEST_DIR.
+    let dir = TestDir::new("relocate_link_search");
+    let cfg_path = dir.path().join("rustc.cfg");
+    probe_cfg(dir.path(), &cfg_path, None);
+    dir.write("pkg/lib/foo.lib", "static-lib-bytes");
+    dir.write("pkg/frameworks/bar.bin", "framework-bytes");
+    let bs_src = dir.write(
+        "pkg/build.rs",
+        r#"use std::env;
+
+fn main() {
+    let manifest = env::var("CARGO_MANIFEST_DIR").unwrap();
+    println!("cargo::rustc-link-search=native={manifest}/lib");
+    println!("cargo::rustc-flags=-L framework={manifest}/frameworks -L {manifest}/lib");
+}
+"#,
+    );
+    let bs_bin = dir.path().join("pkg/build-script-build");
+    compile_bin(dir.path(), "compile_reloc_bs.spec", &bs_src, &bs_bin, &[]);
+    let flags_out = dir.path().join("meta/rustc_flags");
+    let env_out = dir.path().join("meta/rustc_env");
+    let link_out = dir.path().join("meta/link_flags");
+    let meta_out = dir.path().join("meta/metadata");
+    let spec = dir.write(
+        "run_reloc_bs.spec",
+        &format!(
+            r#"SCRIPT	{script}
+OUT_DIR	out
+MANIFEST_DIR	pkg
+CFG_FILE	{cfg}
+RUSTC_FLAGS_OUT	{flags}
+RUSTC_ENV_OUT	{env_file}
+LINK_FLAGS_OUT	{links}
+METADATA_OUT	{meta}
+"#,
+            script = bs_bin.display(),
+            cfg = cfg_path.display(),
+            flags = flags_out.display(),
+            env_file = env_out.display(),
+            links = link_out.display(),
+            meta = meta_out.display(),
+        ),
+    );
+
+    // Act: run buildscript so manifest search directories are copied into OUT_DIR.
+    run_driver(
+        dir.path(),
+        &["buildscript", "--spec", spec.to_str().unwrap()],
+    );
+
+    // Assert: prefixes are preserved, shared dirs reuse index 0, and files are copied into out/_weld_link_search.
+    let expected = format!(
+        "-L
+native=${{WELD_OUT_DIR}}{sep}_weld_link_search{sep}0
+-L
+framework=${{WELD_OUT_DIR}}{sep}_weld_link_search{sep}1
+-L
+native=${{WELD_OUT_DIR}}{sep}_weld_link_search{sep}0
+",
+        sep = MAIN_SEPARATOR,
+    );
+    assert_eq!(fs::read_to_string(&flags_out).unwrap(), expected);
+    assert_eq!(fs::read_to_string(&link_out).unwrap(), expected);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("out/_weld_link_search/0/foo.lib")).unwrap(),
+        "static-lib-bytes"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("out/_weld_link_search/1/bar.bin")).unwrap(),
+        "framework-bytes"
+    );
+}
+
+#[test]
+fn buildscript_msvc_target_skips_gcc_prefix_map_flags() {
+    // Arrange: build script capturing CFLAGS and CXXFLAGS under an MSVC target triple.
+    let dir = TestDir::new("msvc_prefix_map");
+    let cfg_path = dir.path().join("rustc.cfg");
+    probe_cfg(dir.path(), &cfg_path, None);
+    let bs_src = dir.write(
+        "pkg/build.rs",
+        r#"use std::env;
+
+fn main() {
+    let cflags = env::var("CFLAGS").unwrap_or_default();
+    let cxxflags = env::var("CXXFLAGS").unwrap_or_default();
+    println!("cargo::rustc-env=CAPTURED_CFLAGS={cflags}");
+    println!("cargo::rustc-env=CAPTURED_CXXFLAGS={cxxflags}");
+}
+"#,
+    );
+    let bs_bin = dir.path().join("pkg/build-script-build");
+    compile_bin(dir.path(), "compile_msvc_bs.spec", &bs_src, &bs_bin, &[]);
+    let flags_out = dir.path().join("meta/rustc_flags");
+    let env_out = dir.path().join("meta/rustc_env");
+    let link_out = dir.path().join("meta/link_flags");
+    let meta_out = dir.path().join("meta/metadata");
+    let spec = dir.write(
+        "run_msvc_bs.spec",
+        &format!(
+            r#"SCRIPT	{script}
+OUT_DIR	out
+MANIFEST_DIR	pkg
+CFG_FILE	{cfg}
+TARGET	x86_64-pc-windows-msvc
+ENV	CFLAGS=/O2
+ENV	CXXFLAGS=/O2
+RUSTC_FLAGS_OUT	{flags}
+RUSTC_ENV_OUT	{env_file}
+LINK_FLAGS_OUT	{links}
+METADATA_OUT	{meta}
+"#,
+            script = bs_bin.display(),
+            cfg = cfg_path.display(),
+            flags = flags_out.display(),
+            env_file = env_out.display(),
+            links = link_out.display(),
+            meta = meta_out.display(),
+        ),
+    );
+
+    // Act: run buildscript targeting x86_64-pc-windows-msvc.
+    run_driver(
+        dir.path(),
+        &["buildscript", "--spec", spec.to_str().unwrap()],
+    );
+
+    // Assert: existing compiler flags are preserved without GCC prefix-map flags.
+    assert_eq!(
+        fs::read_to_string(&env_out).unwrap(),
+        "CAPTURED_CFLAGS=/O2\nCAPTURED_CXXFLAGS=/O2\n"
+    );
+}
+
+#[test]
+fn process_rustc_flags_windows_mode_preserves_backslashes() {
+    // Arrange: Windows-style rustc-flags with unquoted and quoted backslash paths.
+    let mut parsed = rust_driver::ParsedDirectives::default();
+    let raw = r#"-L C:\work\pkg\lib -L "C:\work\my dir\lib\""#;
+
+    // Act: parse rustc-flags with POSIX backslash escaping disabled.
+    rust_driver::process_rustc_flags_with_escapes(raw, true, true, false, &mut parsed)
+        .expect("parse windows rustc-flags");
+
+    // Assert: all path backslashes survive intact in rustc_flags and link_flags.
+    let expected = vec![
+        "-L",
+        r"native=C:\work\pkg\lib",
+        "-L",
+        r"native=C:\work\my dir\lib\",
+    ];
+    assert_eq!(parsed.rustc_flags, expected);
+    assert_eq!(parsed.link_flags, expected);
+}
+
+#[test]
+fn buildscript_manifest_link_search_relocates_framework_bundle() {
+    // Arrange: build script emitting a framework search dir containing a .framework bundle.
+    let dir = TestDir::new("relocate_framework_bundle");
+    let cfg_path = dir.path().join("rustc.cfg");
+    probe_cfg(dir.path(), &cfg_path, None);
+    dir.write("pkg/frameworks/Foo.framework/Versions/A/Foo", "fw-binary");
+    dir.write("pkg/frameworks/Foo.framework/Foo", "fw-top-binary");
+    let bs_src = dir.write(
+        "pkg/build.rs",
+        r#"use std::env;
+
+fn main() {
+    let manifest = env::var("CARGO_MANIFEST_DIR").unwrap();
+    println!("cargo::rustc-link-search=framework={manifest}/frameworks");
+}
+"#,
+    );
+    let bs_bin = dir
+        .path()
+        .join(format!("pkg/build-script-build{EXE_SUFFIX}"));
+    compile_bin(dir.path(), "compile_fw_bs.spec", &bs_src, &bs_bin, &[]);
+    let flags_out = dir.path().join("meta/rustc_flags");
+    let env_out = dir.path().join("meta/rustc_env");
+    let link_out = dir.path().join("meta/link_flags");
+    let meta_out = dir.path().join("meta/metadata");
+    let spec = dir.write(
+        "run_fw_bs.spec",
+        &format!(
+            r#"SCRIPT	{script}
+OUT_DIR	out
+MANIFEST_DIR	pkg
+CFG_FILE	{cfg}
+RUSTC_FLAGS_OUT	{flags}
+RUSTC_ENV_OUT	{env_file}
+LINK_FLAGS_OUT	{links}
+METADATA_OUT	{meta}
+"#,
+            script = bs_bin.display(),
+            cfg = cfg_path.display(),
+            flags = flags_out.display(),
+            env_file = env_out.display(),
+            links = link_out.display(),
+            meta = meta_out.display(),
+        ),
+    );
+
+    // Act: run buildscript so the framework bundle is relocated into OUT_DIR.
+    run_driver(
+        dir.path(),
+        &["buildscript", "--spec", spec.to_str().unwrap()],
+    );
+
+    // Assert: Foo.framework contents are copied recursively into out/_weld_link_search/0.
+    let expected = format!(
+        "-L
+framework=${{WELD_OUT_DIR}}{sep}_weld_link_search{sep}0
+",
+        sep = MAIN_SEPARATOR,
+    );
+    assert_eq!(fs::read_to_string(&flags_out).unwrap(), expected);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("out/_weld_link_search/0/Foo.framework/Foo")).unwrap(),
+        "fw-top-binary"
+    );
+    assert_eq!(
+        fs::read_to_string(
+            dir.path()
+                .join("out/_weld_link_search/0/Foo.framework/Versions/A/Foo")
+        )
+        .unwrap(),
+        "fw-binary"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn maybe_relocate_search_dir_symlinked_manifest_subdir_relocates_into_out_dir() {
+    // Arrange: symlink inside manifest_dir pointing to a library dir outside manifest_canon.
+    let dir = TestDir::new("relocate_symlinked_subdir");
+    let manifest_dir = dir.path().join("pkg");
+    let out_dir = dir.path().join("out");
+    fs::create_dir_all(&manifest_dir).expect("create manifest dir");
+    fs::create_dir_all(&out_dir).expect("create out dir");
+    dir.write("external_lib/libmapped.a", "mapped-bytes");
+    unix_symlink(dir.path().join("external_lib"), manifest_dir.join("mapped"))
+        .expect("symlink mapped dir");
+    let manifest_canon = fs::canonicalize(&manifest_dir).expect("canonicalize manifest");
+    let out_canon = fs::canonicalize(&out_dir).expect("canonicalize out");
+    let mut relocated = BTreeMap::new();
+
+    // Act: relocate the symlinked search dir inside manifest_dir.
+    let dest = rust_driver::maybe_relocate_search_dir(
+        "mapped",
+        &manifest_dir,
+        &manifest_canon,
+        &out_dir,
+        &out_canon,
+        &mut relocated,
+    )
+    .expect("relocate symlinked subdir");
+
+    // Assert: directory is relocated into _weld_link_search/0 and its file is copied.
+    assert_eq!(dest, Some(out_dir.join("_weld_link_search/0")));
+    assert_eq!(
+        fs::read_to_string(out_dir.join("_weld_link_search/0/libmapped.a")).unwrap(),
+        "mapped-bytes"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn copy_search_dir_entries_framework_bundle_preserves_relative_symlink() {
+    // Arrange: framework bundle with a Versions/Current -> A relative symlink.
+    let dir = TestDir::new("copy_framework_symlink");
+    let src = dir.path().join("frameworks");
+    let dest = dir.path().join("out/_weld_link_search/0");
+    let out_dir = dir.path().join("out");
+    fs::create_dir_all(&out_dir).expect("create out dir");
+    dir.write("frameworks/Foo.framework/Versions/A/Foo", "fw-bytes");
+    unix_symlink("A", src.join("Foo.framework/Versions/Current")).expect("symlink Current");
+    let out_canon = fs::canonicalize(&out_dir).expect("canonicalize out");
+
+    // Act: copy search dir entries into OUT_DIR.
+    rust_driver::copy_search_dir_entries(&src, &dest, &out_canon).expect("copy framework dir");
+
+    // Assert: relative symlink is preserved as a symlink pointing to A.
+    let copied_link = dest.join("Foo.framework/Versions/Current");
+    assert!(
+        fs::symlink_metadata(&copied_link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_link(&copied_link).unwrap(), Path::new("A"));
+    assert_eq!(
+        fs::read_to_string(copied_link.join("Foo")).unwrap(),
+        "fw-bytes"
+    );
 }

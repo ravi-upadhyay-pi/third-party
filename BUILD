@@ -6,6 +6,10 @@ rust_toolchain(
     name = "rust",
     default_edition = "2024",
     driver_src = "//rust_rules:rust_driver.rs",
+    env = select({
+        "@weld//os:windows": {"PATH": "C:\\Windows\\System32;C:\\Windows;C:\\Windows\\System32\\Wbem;C:\\Program Files\\Git\\cmd"},
+        "DEFAULT": {"PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"},
+    }),
     link_flags = select({
         "DEFAULT": [],
         "@weld//os:linux": ["-fuse-ld=bfd"],
@@ -23,6 +27,7 @@ rust_toolchain(
         "@weld//platforms:linux_arm64": "aarch64-unknown-linux-gnu",
         "@weld//platforms:macos_x86_64": "x86_64-apple-darwin",
         "@weld//platforms:macos_arm64": "aarch64-apple-darwin",
+        "@weld//platforms:windows_x86_64": "x86_64-pc-windows-msvc",
     }),
     visibility = ["PUBLIC"],
 )

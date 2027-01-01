@@ -34,6 +34,11 @@ cargo.rust_library(
         "CARGO_PKG_VERSION_PATCH": "1",
         "CARGO_PKG_VERSION_PRE": "",
     },
+    platform = {
+        "windows-x86_64": dict(
+            deps = ["//rust/winapi-util/0.1.11:winapi-util"],
+        ),
+    },
     visibility = ["PUBLIC"],
     deps = ["//rust/same-file/1.0.6:same-file"],
 )

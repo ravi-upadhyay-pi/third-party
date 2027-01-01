@@ -48,6 +48,9 @@ cargo.rust_library(
         "macos-x86_64": dict(
             deps = ["//rust/spin/0.9.9:spin"],
         ),
+        "windows-x86_64": dict(
+            deps = ["//rust/spin/0.9.9:spin"],
+        ),
     },
     rustc_flags = ["@$(location :build-script-run[rustc_flags])"],
     visibility = ["PUBLIC"],
