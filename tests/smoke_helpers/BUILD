@@ -1,9 +1,8 @@
-load("//rust_rules:defs.bzl", "rust_binary")
+load("@weld_rules//rules/rust:defs.weld", rust)
 
-rust_binary(
-    name = "capture_stdout",
-    srcs = ["capture_stdout.rs"],
-    crate_root = "capture_stdout.rs",
-    edition = "2024",
-    visibility = ["//tests/..."],
+rust.binary(
+    name: "capture_stdout",
+    root: "capture_stdout.rs",
+    edition: "2024",
+    visibility: ["//tests/..."],
 )

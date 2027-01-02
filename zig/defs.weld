@@ -1,0 +1,86 @@
+const ZIG_VERSION: str = "0.17.1"
+
+// Official release tarballs from https://ziglang.org/download/index.json.
+const ZIG_RELEASES = {
+    "linux-x86_64": {
+        url: "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz",
+        sha256: "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
+        size_bytes: 57411036,
+        strip_prefix: "zig-x86_64-linux-0.17.1",
+    },
+    "linux-aarch64": {
+        url: "https://ziglang.org/download/0.17.1/zig-aarch64-linux-0.17.1.tar.xz",
+        sha256: "a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795",
+        size_bytes: 52977364,
+        strip_prefix: "zig-aarch64-linux-0.17.1",
+    },
+    "macos-aarch64": {
+        url: "https://ziglang.org/download/0.17.1/zig-aarch64-macos-0.17.1.tar.xz",
+        sha256: "75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d",
+        size_bytes: 54001240,
+        strip_prefix: "zig-aarch64-macos-0.17.1",
+    },
+    "macos-x86_64": {
+        url: "https://ziglang.org/download/0.17.1/zig-x86_64-macos-0.17.1.tar.xz",
+        sha256: "9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7",
+        size_bytes: 59496824,
+        strip_prefix: "zig-x86_64-macos-0.17.1",
+    },
+}
+
+// Extracts a verified .tar.xz archive via system tar/xz because Weld v0.3.0's built-in xz decoder rejects large dictionaries.
+rule tar_xz_archive(archive: File) {
+    let dir = ctx.actions.run(
+        category: "zig_extract_xz",
+        cmd: ["/bin/sh", "-c", "mkdir -p \"$2\" && /usr/bin/tar -xJf \"$1\" --strip-components=1 -C \"$2\"", "sh", archive, "$(out)"],
+        env: { PATH: "/usr/bin:/bin" },
+        runtime: ["shell"],
+        is_dir: true,
+        out: "zig_dir",
+    )
+    let zig_exe = dir.project("zig")
+    return [
+        DefaultInfo {
+            outputs: [dir],
+            sub_targets: {
+                "zig": [DefaultInfo { outputs: [zig_exe] }],
+            },
+        },
+    ]
+}
+
+// Re-exports the extracted `zig` binary as a runnable Weld target.
+rule zig_binary(binary: File) {
+    return [
+        DefaultInfo { outputs: [binary] },
+        RunInfo { args: [binary] },
+    ]
+}
+
+// Builds a relocatable native `wasm-ld` executable delegating to sibling `zig wasm-ld`.
+rule zig_wasm_ld(archive: File, src: File, zig: File, cc_flags: Vec<str> = []) {
+    let cache = "$(scratch)"
+    let shim = ctx.actions.run(
+        category: "zig_wasm_ld_shim",
+        cmd: [zig, "cc", "-O2"] + cc_flags + [src, "-o", "$(out)"],
+        env: {
+            ZIG_GLOBAL_CACHE_DIR: "$cache/global",
+            ZIG_LOCAL_CACHE_DIR: "$cache/local",
+        },
+        inputs: [src, zig, archive],
+        out: "wasm-ld-bin",
+        executable: true,
+    )
+    let bundle = ctx.actions.symlinked_dir(
+        out: "wasm_ld_bundle",
+        entries: {
+            "wasm-ld": shim,
+            "zig": zig,
+        },
+    )
+    let wasm_ld_bin = bundle.project("wasm-ld")
+    return [
+        DefaultInfo { outputs: [wasm_ld_bin] },
+        RunInfo { args: [wasm_ld_bin], hidden: [bundle] },
+    ]
+}

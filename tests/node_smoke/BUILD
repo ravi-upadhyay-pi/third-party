@@ -1,15 +1,14 @@
-load("//rust_rules:defs.bzl", "rust_binary")
-load(":test_rule.bzl", "node_smoke_test")
+load("@weld_rules//rules/rust:defs.weld", rust)
+load("defs.weld", smoke)
 
-rust_binary(
-    name = "runner",
-    srcs = ["runner.rs"],
-    crate_root = "runner.rs",
-    edition = "2024",
+rust.binary(
+    name: "runner",
+    root: "runner.rs",
+    edition: "2024",
 )
 
-node_smoke_test(
-    name = "node_smoke_test",
-    node = "//node:node",
-    runner = ":runner",
+smoke.node_smoke_test(
+    name: "node_smoke_test",
+    node: "//node:node",
+    runner: ":runner",
 )

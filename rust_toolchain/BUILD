@@ -1,36 +1,76 @@
-load(":defs.bzl", "RUST_RELEASES", "RUST_VERSION", "rust_sysroot")
-
-_SELECT_MAP = {
-    "@weld//platforms:linux_x86_64": "x86_64-unknown-linux-gnu",
-    "@weld//platforms:linux_arm64": "aarch64-unknown-linux-gnu",
-    "@weld//platforms:macos_arm64": "aarch64-apple-darwin",
-    "@weld//platforms:macos_x86_64": "x86_64-apple-darwin",
-    "@weld//platforms:windows_x86_64": "x86_64-pc-windows-msvc",
-}
+load("defs.weld", rt)
 
 http_archive(
-    name = "rustc_archive",
-    sha256 = select({cfg: RUST_RELEASES[t]["rustc_sha256"] for cfg, t in _SELECT_MAP.items()}),
-    size_bytes = select({cfg: RUST_RELEASES[t]["rustc_size_bytes"] for cfg, t in _SELECT_MAP.items()}),
-    strip_prefix = select({cfg: "rustc-{v}-{t}/rustc".format(v = RUST_VERSION, t = t) for cfg, t in _SELECT_MAP.items()}),
-    urls = select({cfg: [RUST_RELEASES[t]["rustc_url"]] for cfg, t in _SELECT_MAP.items()}),
+    name: "rustc_archive",
+    url: select({
+        "@weld//platforms:linux_x86_64": rt.RUST_RELEASES["x86_64-unknown-linux-gnu"].rustc_url,
+        "@weld//platforms:linux_arm64": rt.RUST_RELEASES["aarch64-unknown-linux-gnu"].rustc_url,
+        "@weld//platforms:macos_arm64": rt.RUST_RELEASES["aarch64-apple-darwin"].rustc_url,
+        "@weld//platforms:macos_x86_64": rt.RUST_RELEASES["x86_64-apple-darwin"].rustc_url,
+        "@weld//platforms:windows_x86_64": rt.RUST_RELEASES["x86_64-pc-windows-msvc"].rustc_url,
+    }),
+    sha256: select({
+        "@weld//platforms:linux_x86_64": rt.RUST_RELEASES["x86_64-unknown-linux-gnu"].rustc_sha256,
+        "@weld//platforms:linux_arm64": rt.RUST_RELEASES["aarch64-unknown-linux-gnu"].rustc_sha256,
+        "@weld//platforms:macos_arm64": rt.RUST_RELEASES["aarch64-apple-darwin"].rustc_sha256,
+        "@weld//platforms:macos_x86_64": rt.RUST_RELEASES["x86_64-apple-darwin"].rustc_sha256,
+        "@weld//platforms:windows_x86_64": rt.RUST_RELEASES["x86_64-pc-windows-msvc"].rustc_sha256,
+    }),
+    size_bytes: select({
+        "@weld//platforms:linux_x86_64": rt.RUST_RELEASES["x86_64-unknown-linux-gnu"].rustc_size_bytes,
+        "@weld//platforms:linux_arm64": rt.RUST_RELEASES["aarch64-unknown-linux-gnu"].rustc_size_bytes,
+        "@weld//platforms:macos_arm64": rt.RUST_RELEASES["aarch64-apple-darwin"].rustc_size_bytes,
+        "@weld//platforms:macos_x86_64": rt.RUST_RELEASES["x86_64-apple-darwin"].rustc_size_bytes,
+        "@weld//platforms:windows_x86_64": rt.RUST_RELEASES["x86_64-pc-windows-msvc"].rustc_size_bytes,
+    }),
+    strip_prefix: select({
+        "@weld//platforms:linux_x86_64": "rustc-${rt.RUST_VERSION}-x86_64-unknown-linux-gnu/rustc",
+        "@weld//platforms:linux_arm64": "rustc-${rt.RUST_VERSION}-aarch64-unknown-linux-gnu/rustc",
+        "@weld//platforms:macos_arm64": "rustc-${rt.RUST_VERSION}-aarch64-apple-darwin/rustc",
+        "@weld//platforms:macos_x86_64": "rustc-${rt.RUST_VERSION}-x86_64-apple-darwin/rustc",
+        "@weld//platforms:windows_x86_64": "rustc-${rt.RUST_VERSION}-x86_64-pc-windows-msvc/rustc",
+    }),
 )
 
 http_archive(
-    name = "std_archive",
-    sha256 = select({cfg: RUST_RELEASES[t]["std_sha256"] for cfg, t in _SELECT_MAP.items()}),
-    size_bytes = select({cfg: RUST_RELEASES[t]["std_size_bytes"] for cfg, t in _SELECT_MAP.items()}),
-    strip_prefix = select({cfg: "rust-std-{v}-{t}/rust-std-{t}".format(v = RUST_VERSION, t = t) for cfg, t in _SELECT_MAP.items()}),
-    urls = select({cfg: [RUST_RELEASES[t]["std_url"]] for cfg, t in _SELECT_MAP.items()}),
+    name: "std_archive",
+    url: select({
+        "@weld//platforms:linux_x86_64": rt.RUST_RELEASES["x86_64-unknown-linux-gnu"].std_url,
+        "@weld//platforms:linux_arm64": rt.RUST_RELEASES["aarch64-unknown-linux-gnu"].std_url,
+        "@weld//platforms:macos_arm64": rt.RUST_RELEASES["aarch64-apple-darwin"].std_url,
+        "@weld//platforms:macos_x86_64": rt.RUST_RELEASES["x86_64-apple-darwin"].std_url,
+        "@weld//platforms:windows_x86_64": rt.RUST_RELEASES["x86_64-pc-windows-msvc"].std_url,
+    }),
+    sha256: select({
+        "@weld//platforms:linux_x86_64": rt.RUST_RELEASES["x86_64-unknown-linux-gnu"].std_sha256,
+        "@weld//platforms:linux_arm64": rt.RUST_RELEASES["aarch64-unknown-linux-gnu"].std_sha256,
+        "@weld//platforms:macos_arm64": rt.RUST_RELEASES["aarch64-apple-darwin"].std_sha256,
+        "@weld//platforms:macos_x86_64": rt.RUST_RELEASES["x86_64-apple-darwin"].std_sha256,
+        "@weld//platforms:windows_x86_64": rt.RUST_RELEASES["x86_64-pc-windows-msvc"].std_sha256,
+    }),
+    size_bytes: select({
+        "@weld//platforms:linux_x86_64": rt.RUST_RELEASES["x86_64-unknown-linux-gnu"].std_size_bytes,
+        "@weld//platforms:linux_arm64": rt.RUST_RELEASES["aarch64-unknown-linux-gnu"].std_size_bytes,
+        "@weld//platforms:macos_arm64": rt.RUST_RELEASES["aarch64-apple-darwin"].std_size_bytes,
+        "@weld//platforms:macos_x86_64": rt.RUST_RELEASES["x86_64-apple-darwin"].std_size_bytes,
+        "@weld//platforms:windows_x86_64": rt.RUST_RELEASES["x86_64-pc-windows-msvc"].std_size_bytes,
+    }),
+    strip_prefix: select({
+        "@weld//platforms:linux_x86_64": "rust-std-${rt.RUST_VERSION}-x86_64-unknown-linux-gnu/rust-std-x86_64-unknown-linux-gnu",
+        "@weld//platforms:linux_arm64": "rust-std-${rt.RUST_VERSION}-aarch64-unknown-linux-gnu/rust-std-aarch64-unknown-linux-gnu",
+        "@weld//platforms:macos_arm64": "rust-std-${rt.RUST_VERSION}-aarch64-apple-darwin/rust-std-aarch64-apple-darwin",
+        "@weld//platforms:macos_x86_64": "rust-std-${rt.RUST_VERSION}-x86_64-apple-darwin/rust-std-x86_64-apple-darwin",
+        "@weld//platforms:windows_x86_64": "rust-std-${rt.RUST_VERSION}-x86_64-pc-windows-msvc/rust-std-x86_64-pc-windows-msvc",
+    }),
 )
 
-rust_sysroot(
-    name = "sysroot",
-    exe_suffix = select({
+rt.rust_sysroot(
+    name: "sysroot",
+    rustc_dir: ":rustc_archive",
+    std_dir: ":std_archive",
+    exe_suffix: select({
         "@weld//os:windows": ".exe",
         "DEFAULT": "",
     }),
-    rustc_dir = ":rustc_archive",
-    std_dir = ":std_archive",
-    visibility = ["PUBLIC"],
+    visibility: ["PUBLIC"],
 )

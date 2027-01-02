@@ -1,0 +1,37 @@
+const NODE_VERSION: str = "24.24.0"
+
+// Official LTS release tarballs from https://nodejs.org/dist/v24.24.0/SHASUMS256.txt.
+const NODE_RELEASES = {
+    "linux-x86_64": {
+        url: "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz",
+        sha256: "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937",
+        size_bytes: 58536341,
+        strip_prefix: "node-v24.24.0-linux-x64",
+    },
+    "linux-aarch64": {
+        url: "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.gz",
+        sha256: "b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8",
+        size_bytes: 58151492,
+        strip_prefix: "node-v24.24.0-linux-arm64",
+    },
+    "macos-aarch64": {
+        url: "https://nodejs.org/dist/v24.24.0/node-v24.24.0-darwin-arm64.tar.gz",
+        sha256: "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14",
+        size_bytes: 53188409,
+        strip_prefix: "node-v24.24.0-darwin-arm64",
+    },
+    "macos-x86_64": {
+        url: "https://nodejs.org/dist/v24.24.0/node-v24.24.0-darwin-x64.tar.gz",
+        sha256: "584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272",
+        size_bytes: 54598457,
+        strip_prefix: "node-v24.24.0-darwin-x64",
+    },
+}
+
+// Exposes the extracted `node` executable with both DefaultInfo and RunInfo.
+rule node_binary(binary: File) {
+    return [
+        DefaultInfo { outputs: [binary] },
+        RunInfo { args: [binary] },
+    ]
+}

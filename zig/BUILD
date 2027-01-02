@@ -1,31 +1,46 @@
-load(":defs.bzl", "ZIG_RELEASES", "zig_binary", "zig_wasm_ld")
+load("defs.weld", zig)
 
-_SELECT_MAP = {
-    "@weld//platforms:linux_x86_64": "linux-x86_64",
-    "@weld//platforms:linux_arm64": "linux-aarch64",
-    "@weld//platforms:macos_arm64": "macos-aarch64",
-    "@weld//platforms:macos_x86_64": "macos-x86_64",
-}
-
-http_archive(
-    name = "zig_archive",
-    sha256 = select({cfg: ZIG_RELEASES[plat]["sha256"] for cfg, plat in _SELECT_MAP.items()}),
-    size_bytes = select({cfg: ZIG_RELEASES[plat]["size_bytes"] for cfg, plat in _SELECT_MAP.items()}),
-    strip_prefix = select({cfg: ZIG_RELEASES[plat]["strip_prefix"] for cfg, plat in _SELECT_MAP.items()}),
-    sub_targets = ["zig"],
-    urls = select({cfg: [ZIG_RELEASES[plat]["url"]] for cfg, plat in _SELECT_MAP.items()}),
+http_file(
+    name: "zig_tarball",
+    url: select({
+        "@weld//platforms:linux_x86_64": zig.ZIG_RELEASES["linux-x86_64"].url,
+        "@weld//platforms:linux_arm64": zig.ZIG_RELEASES["linux-aarch64"].url,
+        "@weld//platforms:macos_arm64": zig.ZIG_RELEASES["macos-aarch64"].url,
+        "@weld//platforms:macos_x86_64": zig.ZIG_RELEASES["macos-x86_64"].url,
+    }),
+    sha256: select({
+        "@weld//platforms:linux_x86_64": zig.ZIG_RELEASES["linux-x86_64"].sha256,
+        "@weld//platforms:linux_arm64": zig.ZIG_RELEASES["linux-aarch64"].sha256,
+        "@weld//platforms:macos_arm64": zig.ZIG_RELEASES["macos-aarch64"].sha256,
+        "@weld//platforms:macos_x86_64": zig.ZIG_RELEASES["macos-x86_64"].sha256,
+    }),
+    size_bytes: select({
+        "@weld//platforms:linux_x86_64": zig.ZIG_RELEASES["linux-x86_64"].size_bytes,
+        "@weld//platforms:linux_arm64": zig.ZIG_RELEASES["linux-aarch64"].size_bytes,
+        "@weld//platforms:macos_arm64": zig.ZIG_RELEASES["macos-aarch64"].size_bytes,
+        "@weld//platforms:macos_x86_64": zig.ZIG_RELEASES["macos-x86_64"].size_bytes,
+    }),
 )
 
-zig_binary(
-    name = "zig",
-    binary = ":zig_archive[zig]",
-    visibility = ["PUBLIC"],
+zig.tar_xz_archive(
+    name: "zig_archive",
+    archive: ":zig_tarball",
 )
 
-zig_wasm_ld(
-    name = "wasm_ld",
-    archive = ":zig_archive",
-    src = "wasm_ld.c",
-    zig = ":zig_archive[zig]",
-    visibility = ["PUBLIC"],
+zig.zig_binary(
+    name: "zig",
+    binary: ":zig_archive[zig]",
+    visibility: ["PUBLIC"],
+)
+
+zig.zig_wasm_ld(
+    name: "wasm_ld",
+    archive: ":zig_archive",
+    cc_flags: select({
+        "@weld//os:linux": ["-static"],
+        "DEFAULT": [],
+    }),
+    src: "wasm_ld.c",
+    zig: ":zig_archive[zig]",
+    visibility: ["PUBLIC"],
 )

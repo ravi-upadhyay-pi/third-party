@@ -1,0 +1,18 @@
+test_rule node_smoke_test(
+    node: ExecDep,
+    runner: ExecDep,
+    capture_tool: ExecDep = "//tests/smoke_helpers:capture_stdout",
+) {
+    let version_out = ctx.actions.run(
+        category: "node_smoke",
+        cmd: [capture_tool.RunInfo.args, node.outputs[0], "$(out)", "--version"],
+        out: "node_version.txt",
+    )
+    return [
+        DefaultInfo { outputs: [version_out] },
+        TestInfo {
+            command: [runner.RunInfo.args, node.RunInfo.args, version_out],
+            run_from_project_root: true,
+        },
+    ]
+}
