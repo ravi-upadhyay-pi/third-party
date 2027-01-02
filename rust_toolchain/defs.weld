@@ -45,6 +45,21 @@ const RUST_RELEASES = {
 }
 
 rule rust_sysroot(rustc_dir: Dep, std_dir: Dep, exe_suffix: str = "") {
+    let rustc_files = ctx.actions.filtered_dir(
+        out: "rustc_files",
+        src: rustc_dir.outputs[0],
+        exclude: [
+            "share/**",
+            "etc/**",
+            "libexec/rust-analyzer-proc-macro-srv*",
+            "bin/rust-gdb*",
+            "bin/rust-lldb*",
+            "lib/rustlib/etc/**",
+            "manifest.in",
+            "components",
+            "rust-installer-version",
+        ],
+    )
     let std_libs = ctx.actions.filtered_dir(
         out: "std_libs",
         src: std_dir.outputs[0],
@@ -52,7 +67,7 @@ rule rust_sysroot(rustc_dir: Dep, std_dir: Dep, exe_suffix: str = "") {
     )
     let merged = ctx.actions.merged_dir(
         out: "sysroot",
-        srcs: [rustc_dir.outputs[0], std_libs],
+        srcs: [rustc_files, std_libs],
     )
     let rustc = merged.project("bin/rustc$exe_suffix")
     let rustdoc = merged.project("bin/rustdoc$exe_suffix")
