@@ -1,0 +1,21 @@
+test_rule zig_smoke_test(
+    runner: ExecDep,
+    wasm_ld: ExecDep,
+    zig: ExecDep,
+    capture_tool: ExecDep = "//tests/smoke_helpers:capture_stdout",
+) {
+    let version_out = ctx.actions.run(
+        category: "zig_wasm_ld_smoke",
+        cmd: [capture_tool.RunInfo.args, wasm_ld.RunInfo.args, "$(out)", "--version"],
+        hidden: wasm_ld.RunInfo.hidden,
+        out: "wasm_ld_version.txt",
+    )
+    return [
+        DefaultInfo { outputs: [version_out] },
+        TestInfo {
+            command: [runner.RunInfo.args, zig.RunInfo.args, version_out, wasm_ld.RunInfo.args],
+            hidden: wasm_ld.RunInfo.hidden,
+            run_from_project_root: true,
+        },
+    ]
+}
